@@ -1,0 +1,19 @@
+@{ ViewData["Title"] = "Asistan bağlantısı"; }
+<div class="page-heading"><div><div class="eyebrow">AKILLI BİR YARDIMCI</div><h1>Kliniğiniz, asistanınızın yanında.</h1><p>Destekleyen bir asistanla aşı takviminizi öğrenin ve randevu talebi oluşturun.</p></div></div>
+<div class="detail-grid">
+    <section class="form-panel"><h2>Bağlantı anahtarı oluşturun</h2><p class="text-muted">Bağlantı hesabınızın yetkileriyle çalışır. Anahtar bir saat geçerlidir; yalnızca güvendiğiniz istemciye ekleyin.</p>
+        <form id="token-form" data-email="@User.Identity?.Name">
+            <div class="field"><label for="token-password">Hesap şifreniz</label><input class="form-control" id="token-password" type="password" autocomplete="current-password" required /></div>
+            <button type="submit" class="btn btn-primary">Bağlantı anahtarı oluştur</button>
+        </form>
+        <p id="token-message" class="field-hint" role="status" aria-live="polite"></p>
+        <div id="token-result" hidden><div class="field"><label for="access-token">Erişim anahtarı</label><textarea class="form-control" id="access-token" readonly spellcheck="false" rows="4"></textarea></div><button type="button" class="btn btn-outline-primary" id="copy-token">Anahtarı kopyala</button><p class="field-hint">Anahtar bu sayfadan ayrılınca temizlenir; tarayıcı depolamasına kaydedilmez.</p></div>
+    </section>
+    <section class="panel"><div class="panel-heading"><h2>İstemcinize bağlayın</h2></div><div class="panel-body">
+        <p>MCP Inspector veya VS Code içindeki MCP ayarlarına aşağıdaki bilgileri girin.</p>
+        <dl><dt>Bağlantı türü</dt><dd>Streamable HTTP</dd><dt>Sunucu adresi</dt><dd><code>@(Context.Request.Scheme + "://" + Context.Request.Host + "/mcp")</code></dd><dt>Authorization başlığı</dt><dd><code>Bearer ERİŞİM_ANAHTARI</code></dd></dl>
+        <div class="care-note"><strong>Deneyebileceğiniz istekler</strong>“Pamuk'un bir sonraki aşısı ne zaman?”<br />“Yarın genel muayene için hangi saatler uygun?”</div>
+        <p class="field-hint">Bağlantı için ücretli bir yapay zekâ API aboneliği gerekmez. Kurulum örnekleri proje README dosyasında yer alır.</p>
+    </div></section>
+</div>
+@section Scripts { <script src="~/js/account.js" asp-append-version="true"></script> }

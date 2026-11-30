@@ -1,0 +1,14 @@
+@model PetInput
+@{ var editing = ViewBag.Id != null; ViewData["Title"] = editing ? "Dostumu düzenle" : "Yeni dost ekle"; }
+<a class="back-link" asp-action="Index">Patili dostlara dön</a><div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Sağlıklı bir başlangıç için dostunuzu tanıyalım.</p></div></div>
+<form class="form-panel" method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@ViewBag.Id">
+    <div asp-validation-summary="All"></div><div class="form-grid">
+        @if (User.IsInRole("Admin")) { <div class="field full"><label asp-for="OwnerId"></label><select asp-for="OwnerId" class="form-select" required><option value="">Hayvan sahibini seçin</option>@foreach (var owner in (List<UserOptionDto>)ViewBag.Owners) { <option value="@owner.Id">@owner.FullName · @owner.Email</option> }</select><span asp-validation-for="OwnerId"></span></div> }
+        <div class="field"><label asp-for="Name"></label><input asp-for="Name" class="form-control" placeholder="Örn. Pamuk" autocomplete="off" /><span asp-validation-for="Name"></span></div>
+        <div class="field"><label asp-for="Species"></label><input asp-for="Species" class="form-control" list="species" /><datalist id="species"><option>Kedi</option><option>Köpek</option><option>Kuş</option><option>Tavşan</option><option>Hamster</option><option>Sürüngen</option></datalist><span asp-validation-for="Species"></span></div>
+        <div class="field"><label asp-for="Breed"></label><input asp-for="Breed" class="form-control" placeholder="Örn. British Shorthair / Melez" /><span asp-validation-for="Breed"></span></div>
+        <div class="field"><label asp-for="BirthDate"></label><input asp-for="BirthDate" type="date" class="form-control" max="@Ui.Today.ToString("yyyy-MM-dd")" /><span asp-validation-for="BirthDate"></span></div>
+        <div class="field"><label asp-for="Weight"></label><input asp-for="Weight" type="number" min="0.01" max="1500" step="0.01" class="form-control" /><span asp-validation-for="Weight"></span></div>
+    </div><div class="form-actions"><button type="submit" class="btn btn-primary">@(editing ? "Değişiklikleri kaydet" : "Dostumu kaydet")</button><a asp-action="Index" class="btn btn-light">Vazgeç</a></div>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

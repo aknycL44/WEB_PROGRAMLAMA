@@ -1,0 +1,11 @@
+@model VaccinationInput
+@{ var editing = ViewBag.Id != null; ViewData["Title"] = editing ? "Aşı kaydını düzenle" : "Aşı kaydı ekle"; var pets = (List<PetDto>)ViewBag.Pets; }
+<a class="back-link" asp-action="Index">Aşı takvimine dön</a><div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Uygulanan aşıyı ve sonraki doz planını kaydedin.</p></div></div>
+<form class="form-panel" method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@ViewBag.Id"><div asp-validation-summary="All"></div><div class="form-grid">
+    <div class="field"><label asp-for="PetId"></label><select asp-for="PetId" class="form-select" required><option value="">Hasta seçin</option>@foreach (var p in pets) { <option value="@p.Id">@p.Name · @p.OwnerName</option> }</select><span asp-validation-for="PetId"></span>@if (editing) { <span class="field-hint">Mevcut aşı kaydının hastası değiştirilemez.</span> }</div>
+    <div class="field"><label asp-for="Name"></label><input asp-for="Name" class="form-control" placeholder="Örn. Karma aşı" /><span asp-validation-for="Name"></span></div>
+    <div class="field"><label asp-for="GivenOn"></label><input asp-for="GivenOn" type="date" class="form-control" max="@Ui.Today.ToString("yyyy-MM-dd")" required /><span asp-validation-for="GivenOn"></span></div>
+    <div class="field"><label asp-for="NextDueOn"></label><input asp-for="NextDueOn" type="date" class="form-control" /><span asp-validation-for="NextDueOn"></span><span class="field-hint">Yeni doz planlanmadıysa boş bırakabilirsiniz.</span></div>
+    <div class="field full"><label asp-for="Notes"></label><textarea asp-for="Notes" class="form-control" rows="3"></textarea><span asp-validation-for="Notes"></span></div>
+</div><div class="form-actions"><button class="btn btn-primary" type="submit" disabled="@(!pets.Any())">Kaydı kaydet</button><a class="btn btn-light" asp-action="Index">Vazgeç</a></div></form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

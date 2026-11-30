@@ -1,0 +1,85 @@
+@{
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var role = User.IsInRole("Admin") ? "Klinik yöneticisi" : User.IsInRole("Veteriner") ? "Veteriner hekim" : "Hayvan sahibi";
+    var displayName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? "Pati dostu";
+    if (string.IsNullOrWhiteSpace(displayName)) displayName = "Pati dostu";
+    string Active(string name) => controller == name ? "nav-item active" : "nav-item";
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#153e35" />
+    <meta name="description" content="PatiRota: evcil hayvanlarınızın randevuları, aşı takvimi ve sağlık geçmişi bir arada." />
+    <title>@ViewData["Title"] · PatiRota</title>
+    <link rel="icon" type="image/svg+xml" href="~/favicon.svg" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="@(signedIn ? "app-body" : "guest-body")">
+    <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true"><defs>
+        <symbol id="i-paw" viewBox="0 0 24 24"><ellipse cx="7" cy="7" rx="2.6" ry="3.4"/><ellipse cx="17" cy="7" rx="2.6" ry="3.4"/><ellipse cx="3" cy="12" rx="2.2" ry="2.8"/><ellipse cx="21" cy="12" rx="2.2" ry="2.8"/><path d="M6 17c0-3.5 3-6 6-6s6 2.5 6 6c0 4-3 3.4-6 2.3C9 20.4 6 21 6 17Z"/></symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 2v6m10-6v6M3 11h18" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="15" r="1"/><circle cx="12" cy="15" r="1"/><circle cx="16" cy="15" r="1"/></symbol>
+        <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21 3.5 12.3C-2 6.5 6.5-1 12 5.2 17.5-1 26 6.5 20.5 12.3Z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-medical" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="2"/></symbol>
+        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 22v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 16v-5m5 5V6m5 10V9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 12 9 9m-4-4 3-3m-6 0 3-3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+    </defs></svg>
+    <a class="skip-link" href="#main-content">İçeriğe geç</a>
+    @if (signedIn)
+    {
+        <aside class="sidebar" id="sidebar" aria-label="Ana menü">
+            <a class="brand" asp-controller="Home" asp-action="Index"><span class="brand-mark"><svg class="icon"><use href="#i-paw" /></svg></span><span>PatiRota<small>VETERİNER KLİNİĞİ</small></span></a>
+            <div class="sidebar-caption">KLİNİĞİNİZ, YANINIZDA</div>
+            <nav class="main-nav">
+                <a class="@Active("Home")" asp-controller="Home" asp-action="Index"><svg class="icon"><use href="#i-grid" /></svg>Genel bakış</a>
+                <a class="@Active("Pets")" asp-controller="Pets" asp-action="Index"><svg class="icon"><use href="#i-paw" /></svg>@(User.IsInRole("Uye") ? "Patili dostlarım" : "Hastalar")</a>
+                <a class="@Active("Appointments")" asp-controller="Appointments" asp-action="Index"><svg class="icon"><use href="#i-calendar" /></svg>Randevular</a>
+                <a class="@Active("Vaccinations")" asp-controller="Vaccinations" asp-action="Index"><svg class="icon"><use href="#i-heart" /></svg>Aşı takvimi</a>
+                <a class="@Active("Services")" asp-controller="Services" asp-action="Index"><svg class="icon"><use href="#i-medical" /></svg>Hizmetler</a>
+                <a class="@Active("Vets")" asp-controller="Vets" asp-action="Index"><svg class="icon"><use href="#i-user" /></svg>Hekimlerimiz</a>
+                @if (User.IsInRole("Admin"))
+                {
+                    <span class="nav-section">YÖNETİM</span>
+                    <a class="@Active("Reports")" asp-controller="Reports" asp-action="Index"><svg class="icon"><use href="#i-chart" /></svg>Raporlar</a>
+                    <a class="@Active("Clinic")" asp-controller="Clinic" asp-action="Edit"><svg class="icon"><use href="#i-settings" /></svg>Klinik ayarları</a>
+                }
+            </nav>
+            <div class="sidebar-note"><svg class="icon"><use href="#i-heart" /></svg><p>Küçük patiler.<br /><strong>Büyük bir özen.</strong></p><span>Sağlıklı günlere birlikte.</span></div>
+            <div class="sidebar-bottom"><span class="user-avatar">@displayName[..1].ToUpper()</span><div class="user-info"><strong>@displayName</strong><small>@role</small></div><form asp-controller="Account" asp-action="Logout" method="post"><button class="logout-button" type="submit" aria-label="Çıkış yap" title="Çıkış yap">⏻</button></form></div>
+        </aside>
+        <button class="sidebar-backdrop" aria-label="Menüyü kapat" tabindex="-1"></button>
+    }
+    <div class="@(signedIn ? "app-main" : "guest-main")">
+        <header class="topbar">
+            @if (signedIn)
+            {
+                <button type="button" class="mobile-menu" aria-label="Menüyü aç" aria-controls="sidebar" aria-expanded="false">☰</button>
+                <div class="breadcrumb-label">Kliniğim <span>/</span> <strong>@ViewData["Title"]</strong></div>
+                <div class="topbar-actions"><span class="clinic-time" id="clinic-date"></span><a class="utility-link" asp-controller="Account" asp-action="Token" title="Asistan bağlantısı"><svg class="icon"><use href="#i-key" /></svg><span>Asistan bağlantısı</span></a></div>
+            }
+            else
+            {
+                <a class="brand guest-brand" asp-controller="Home" asp-action="Index"><span class="brand-mark"><svg class="icon"><use href="#i-paw" /></svg></span><span>PatiRota<small>VETERİNER KLİNİĞİ</small></span></a>
+                <span class="guest-tagline">Her pati için özenli bakım.</span>
+            }
+        </header>
+        <main id="main-content" class="page-content" tabindex="-1">
+            @if (TempData["Success"] is string success) { <div class="notice notice-success" role="status">@success</div> }
+            @if (TempData["Error"] is string error) { <div class="notice notice-error" role="alert">@error</div> }
+            @RenderBody()
+        </main>
+        <footer class="app-footer"><span>PatiRota · Sağlıkla geçen her gün için.</span><span>Veteriner kliniği & hasta takibi</span></footer>
+    </div>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,2 +1,361 @@
-# WEB_PROGRAMLAMA
-Sakarya üniversitesi Web programlama dersi projem 
+# PatiRota — Veteriner Kliniği Randevu ve Hasta Takip Sistemi
+
+| Öğrenci bilgisi | Değer |
+| --- | --- |
+| Öğrenci numarası | **b241200034** |
+| Adı soyadı | **Akın Yücel** |
+| Ders grubu | **A grubu** |
+| Ders / dönem | Web Programlama · 2026–2027 Güz |
+| Öğretim elemanı | Dr. Öğr. Üyesi Baran Kaynak |
+| GitHub deposu | [aknycL44/WEB_PROGRAMLAMA](https://github.com/aknycL44/WEB_PROGRAMLAMA) |
+
+PatiRota, tek bir veteriner kliniğinin hizmetlerini, hekim çalışma saatlerini, evcil hayvan kayıtlarını, aşı takvimini ve randevularını yönetir. Hayvan sahibi uygun bir saati seçerek randevu talebi oluşturur; ilgili veteriner veya yönetici talebi değerlendirir. Tamamlanan muayenenin notu hayvanın sağlık geçmişine eklenir.
+
+Uygulama **ASP.NET Core MVC (.NET 10)**, **Entity Framework Core**, **SQLite**, **ASP.NET Core Identity**, **Bootstrap 5** ve resmî **ModelContextProtocol.AspNetCore** paketiyle geliştirilmiştir. MVC ekranları, REST API ve MCP araçları aynı `ClinicService` sınıfını çağırır. Böylece çakışma, veri sahipliği ve durum geçişi kuralları her giriş noktasında aynı şekilde uygulanır.
+
+## Çalıştırma
+
+Gereksinim: .NET 10 SDK. Node.js yalnızca isteğe bağlı MCP Inspector testi için gereklidir. SQL Server, ücretli yapay zekâ API anahtarı ve haricî bir veritabanı servisi gerekmez.
+
+```powershell
+dotnet restore PatiRota.sln
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project src/PatiRota.Web --no-launch-profile --urls http://localhost:5180
+```
+
+Tarayıcı: **http://localhost:5180**. Komutlar deponun kök dizininde çalıştırılır. Geliştirme/sunum örneklerini yüklemek için `Development` ortamı seçilir.
+
+Windows'ta aynı işlemi `powershell -ExecutionPolicy Bypass -File .\baslat.ps1` komutuyla başlatabilirsiniz. Bu komut yalnızca çalıştırdığı süreç için betik izni verir. Visual Studio'da `PatiRota.sln` çözümünü açıp `PatiRota.Web` projesini başlangıç projesi seçebilirsiniz.
+
+İlk açılışta EF Core migration'ları uygulanır ve geliştirme verileri oluşturulur. SQLite dosyası tekrar açılışlarda korunur. Bağlantı dizesi `ConnectionStrings:DefaultConnection` ayarıyla değiştirilebilir. Veritabanı dosyaları ve yerel gizli ayarlar Git'e eklenmez.
+
+Identity anahtarları `App_Data/keys` içinde tutulur ve Windows'ta DPAPI ile korunur; bu klasör de Git dışındadır. Varsayılan izinli sunucular `localhost` ve loopback adresleridir. Farklı bir sunucuda çalıştırırken `AllowedHosts` değerini ve HTTPS yapılandırmasını uyarlayın. Örnek hesaplar Development/Testing ortamında veya açıkça `Seed:Enabled=true` seçildiğinde oluşturulur.
+
+Migration araçlarını kullanmak için `dotnet tool restore` çalıştırın. Yeni bir model değişikliğinde `dotnet ef migrations add DegisiklikAdi --project src/PatiRota.Web --output-dir Data/Migrations` komutunu kullanabilirsiniz; normal çalıştırma için yeni migration üretmek gerekmez.
+
+### Örnek hesaplar
+
+Bu hesaplar yalnızca geliştirme/sunum verileridir. `sau`, şartnamede istenen yönetici hesabına özel başlangıç parolasıdır; yeni üyeliklerde güçlü parola doğrulaması uygulanır.
+
+| Rol | E-posta | Parola |
+| --- | --- | --- |
+| Admin | `b241200034@sakarya.edu.tr` | `sau` |
+| Veteriner | `selin@patirota.test` | `Pati123!` |
+| Üye | `deniz@example.com` | `Pati123!` |
+| İkinci üye | `ece@example.com` | `Pati123!` |
+
+Üyelik ekranı yalnızca `Uye` rolü oluşturur. İstek gövdesine rol veya başka kullanıcı kimliği eklemek yönetici yetkisi kazandırmaz. Admin, hekim yönetimindeki **Veteriner hesabı oluştur** bağlantısıyla yeni bir veteriner hesabı açabilir; ardından hekim profiline hizmet ve haftalık müsaitlik ekler.
+
+## Kullanım ve yetkiler
+
+| İşlem | Admin | Veteriner | Üye |
+| --- | --- | --- | --- |
+| Klinik ayarları, hizmet ve hekim yönetimi | Tümü | Görüntüleme | Görüntüleme |
+| Evcil hayvan kayıtları | Tümü | Kendi randevularıyla ilişkili hastalar | Kendi hayvanları |
+| Randevu görüntüleme | Tümü | Kendi randevuları | Kendi hayvanlarının randevuları |
+| Randevu onaylama/reddetme | Tümü | Kendi randevuları | Yok |
+| Muayene notu ve tamamlama | Tümü | Kendi randevuları | Yok |
+| Aşı kaydı oluşturma/düzenleme/silme | Tümü | Onaylı/tamamlanmış kendi randevularıyla ilişkili hastalar | Yok |
+| Aşı geçmişi okuma | Tümü | İlişkili hastalar | Kendi hayvanları |
+| Ciro raporu | Var | Yok | Yok |
+
+Kimlik denetimi sadece menü gizlemekten oluşmaz. Veri sorguları oturumdaki kullanıcının kimliği ve rolüyle sınırlandırılır. Başka üyeye ait kaydın URL'deki `id` değerini kullanmak kaydı açmaz. Yetki dışı tekil kayıtlar `404`, rolün yapamayacağı işlemler `403` ile sonuçlanır.
+
+### Randevu kuralları
+
+- Yeni talep `Pending` (**Bekliyor**) durumundadır. İlgili veteriner veya Admin onaylayabilir ya da reddedebilir.
+- Randevu hem klinik çalışma gün/saatlerine hem seçilen hekimin müsaitlik aralığına tamamen sığmalıdır. Hekim seçilen hizmeti sunmalıdır.
+- Geçmiş zamana randevu alınamaz. Tarih ve saatler **Europe/Istanbul** yerel saatidir; JSON tarihine `Z` veya başka saat dilimi eklenmez.
+- Çakışma hesabı yalnızca başlangıç saatini karşılaştırmaz: `yeniBaşlangıç < mevcutBitiş && yeniBitiş > mevcutBaşlangıç`. Aynı hayvanın farklı hekimlerle eşzamanlı randevusu da engellenir.
+- Hizmet süresi ve ücret randevuya kopyalanır. Sonradan hizmet fiyatını değiştirmek önceki randevunun ücretini değiştirmez.
+- Çakışma denetimi ve kayıt aynı SQLite yazma transaction'ı içindedir. Aynı boş saat için eşzamanlı iki talebin yalnızca biri kaydedilir; diğeri `409` alır.
+- İptal edilen/reddedilen randevu saati tekrar seçilebilir. Yeniden planlanan aktif randevu yeniden onay bekler.
+- Tamamlama için randevu onaylı olmalı, hizmetin bitiş saati geçmiş olmalı ve muayene notu girilmelidir. Tamamlanan klinik kayıtlar sonradan yeniden planlanamaz.
+- İlişkili randevu veya aşı geçmişi bulunan hayvanı/hizmeti/hekimi silmek tarihçeyi kaybettirmemek için engellenir. Kullanımı biten hizmet ve hekim pasifleştirilebilir.
+
+## Mimari ve proje yapısı
+
+```text
+src/PatiRota.Web/
+  Contracts/       Doğrulamalı giriş modelleri ve DTO'lar
+  Controllers/     MVC sayfaları, kimlik işlemleri ve REST API
+  Data/            Identity DbContext, geliştirme örnekleri
+  Data/Migrations/ EF Core Code First migration'ları
+  Models/          Veritabanı varlıkları
+  Services/        Ortak iş kuralları ve İstanbul saati
+  Views/           Razor görünümleri
+  wwwroot/         Yerel Bootstrap, jQuery, CSS ve JavaScript
+tests/PatiRota.Tests/
+  ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
+  HttpIntegrationTests.cs  Gerçek HTTP hattında Identity, REST, CSRF ve MCP testleri
+README.md           Proje raporu
+teslim.txt          SABİS'e yüklenecek üç satırlık dosya
+```
+
+```mermaid
+flowchart LR
+    MVC["MVC / Razor"] --> Service["ClinicService"]
+    REST["REST API / DTO"] --> Service
+    MCP["MCP araçları"] --> Service
+    Identity["ASP.NET Core Identity\nKullanıcı + roller"] --> Service
+    Service --> EF["EF Core / LINQ"]
+    EF --> SQLite[(SQLite)]
+```
+
+### Veritabanı modeli
+
+```mermaid
+erDiagram
+    ApplicationUser ||--o{ Pet : owns
+    ApplicationUser ||--o| Veterinarian : corresponds_to
+    Veterinarian ||--o{ VetAvailability : has
+    Veterinarian ||--o{ VetService : offers
+    ClinicServiceEntity ||--o{ VetService : offered_by
+    Pet ||--o{ Vaccination : receives
+    Pet ||--o{ Appointment : attends
+    Veterinarian ||--o{ Appointment : examines
+    ClinicServiceEntity ||--o{ Appointment : requested_for
+    ApplicationUser {
+        string Id PK
+        string FullName
+        string Email
+        string PasswordHash
+    }
+    Clinic {
+        int Id PK "1 — tek klinik"
+        string Name
+        string Address
+        string Phone
+        time OpeningTime
+        time ClosingTime
+        int OpenDaysMask
+    }
+    ClinicServiceEntity {
+        int Id PK
+        string Name
+        int DurationMinutes
+        decimal Price
+        bool IsActive
+    }
+    Veterinarian {
+        int Id PK
+        string UserId FK "benzersiz"
+        string FullName
+        string Specialty
+        bool IsActive
+    }
+    VetService {
+        int VetId PK,FK
+        int ServiceId PK,FK
+    }
+    VetAvailability {
+        int Id PK
+        int VetId FK
+        int DayOfWeek
+        time StartTime
+        time EndTime
+    }
+    Pet {
+        int Id PK
+        string OwnerId FK
+        string Name
+        string Species
+        string Breed
+        date BirthDate
+        decimal Weight
+    }
+    Vaccination {
+        int Id PK
+        int PetId FK
+        string Name
+        date GivenOn
+        date NextDueOn
+        string Notes
+    }
+    Appointment {
+        int Id PK
+        int PetId FK
+        int ServiceId FK
+        int VetId FK
+        datetime StartsAt
+        datetime EndsAt
+        int DurationMinutes "anlık kopya"
+        decimal Fee "anlık kopya"
+        int Status
+        string ExamNote
+    }
+```
+
+Identity'nin kullanıcı/rol/claim/token tabloları EF Core Identity tarafından oluşturulur. `VetService` birleşik anahtarlı çoktan çoğa ilişki tablosudur. `Veterinarian.UserId` benzersizdir. Hekim ve hayvanın başlangıç/bitiş saatleri üzerinde çakışma sorgularını destekleyen indeksler bulunur. Tek klinik seçildiği için `Clinic.Id = 1` veritabanı kısıtı vardır.
+
+## REST API
+
+API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'ları döndürür. LINQ filtreleri veri sahipliği, tarih, hizmet, hekim ve aşı takvimi sorgularında kullanılır. Randevu oluşturma ekranı uygun saatleri, rapor ekranı rapor verilerini `fetch` ile REST API'den alır.
+
+| Yöntem | Uç | Açıklama |
+| --- | --- | --- |
+| POST | `/api/auth/token` | E-posta/parola ile süreli erişim belirteci |
+| GET | `/api/services` | Hizmet DTO'ları |
+| GET / POST / PUT / DELETE | `/api/services`, `/api/services/{id}` | Hizmet okuma ve Admin yönetimi |
+| GET | `/api/vets` | Hekim DTO'ları |
+| GET / POST / PUT / DELETE | `/api/vets`, `/api/vets/{id}` | Hekim okuma ve Admin yönetimi; liste `serviceId` ile filtrelenir |
+| GET | `/api/slots?serviceId=1&date=2030-01-08&vetId=1` | Hizmete ve tarihe uygun saatler; `vetId` isteğe bağlı |
+| GET | `/api/pets` | Kullanıcının erişebildiği hayvanlar |
+| GET | `/api/pets/{id}` | Yetki denetimli tek hayvan |
+| POST / PUT / DELETE | `/api/pets`, `/api/pets/{id}` | Hayvan oluşturma, güncelleme ve silme |
+| GET | `/api/vaccinations?petId=1` | Hayvanın aşı geçmişi; filtre isteğe bağlı |
+| GET / POST / PUT / DELETE | `/api/vaccinations`, `/api/vaccinations/{id}` | Yetki denetimli aşı CRUD; yazma Admin veya ilgili veteriner |
+| GET | `/api/appointments` | Kullanıcıya göre filtrelenen randevular |
+| GET | `/api/appointments/{id}` | Yetki denetimli tek randevu |
+| POST | `/api/appointments` | Randevu oluşturma |
+| PUT | `/api/appointments/{id}` | Randevuyu yeniden planlama |
+| DELETE | `/api/appointments/{id}` | İzin verilen randevu kaydını silme |
+| PATCH | `/api/appointments/{id}/status` | `{ "status": "Approved", "note": null }`; onay, red, iptal veya tamamlama |
+| GET | `/api/reports?from=2030-01-01&to=2030-01-31` | Admin için hizmet bazında adet ve tamamlanmış işlerden ciro |
+| GET / PUT | `/api/clinic` | Klinik bilgisi okuma ve Admin ayar güncellemesi |
+
+Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Randevu listesi `status` ve `date`, aşı listesi `petId` ve `petName` ile filtrelenebilir. Örnek tarihleri kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
+
+**HTTP durumları:** `200` başarılı okuma/güncelleme, `201` oluşturma, `204` silme, `400` geçersiz veri, `401` kimlik doğrulama gerekli, `403` rol yetkisi yok, `404` kayıt yok veya kullanıcıya ait değil, `409` çakışma veya ilişkili kayıt nedeniyle işlem yapılamıyor.
+
+### Örnek istek ve cevap
+
+Önce geçerli kullanıcıyla `POST /api/auth/token` çağrılır. Dönen belirteç kişiye özeldir, kod deposuna yazılmaz. ASP.NET Core Identity'nin şifreli Bearer token'ıdır; JWT değildir.
+
+```http
+POST /api/auth/token HTTP/1.1
+Content-Type: application/json
+
+{"email":"deniz@example.com","password":"Pati123!"}
+```
+
+Uygun saat sorgusundan alınan gerçek `petId`, `serviceId`, `vetId` ve `startsAt` değerlerini kullanın. Aşağıdaki tarih/kimlikler şemayı göstermek için örnektir:
+
+```http
+POST /api/appointments HTTP/1.1
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{"petId":1,"serviceId":1,"vetId":1,"startsAt":"2030-01-08T10:00:00"}
+```
+
+Başarılı yanıt `201 Created` ve kayda işaret eden `Location` başlığı içerir. DTO biçimi:
+
+```json
+{
+  "id": 12,
+  "petId": 1,
+  "petName": "Pamuk",
+  "ownerName": "Deniz Yılmaz",
+  "serviceId": 1,
+  "serviceName": "Genel muayene",
+  "vetId": 1,
+  "vetName": "Selin Arslan",
+  "startsAt": "2030-01-08T10:00:00",
+  "endsAt": "2030-01-08T10:30:00",
+  "durationMinutes": 30,
+  "fee": 850,
+  "status": "Pending",
+  "examNote": null
+}
+```
+
+Çakışmada başarılı kayıt yanıtı yerine `409 Conflict` ve açıklayıcı Problem Details döner. Bekleyen ve onaylı randevular çakışma hesabına dahildir.
+
+Tarayıcıda oturum çereziyle yapılan yazma çağrıları antiforgery doğrulamasından geçer. Haricî istemciler `Authorization: Bearer ...` kullanır. MCP yalnızca Bearer kimliğini kabul eder; web oturum çerezi MCP çağrısını yetkilendirmez.
+
+## MCP sunucusu ve yapay zekâ entegrasyonu
+
+Uç: **`http://localhost:5180/mcp`**, taşıma: **Streamable HTTP**. Her çağrıda `Authorization: Bearer <accessToken>` gereklidir. Sunucu kullanıcı kimliğini belirteçten alır; araç argümanından kullanıcı seçilemez. OAuth sunucusu veya ücretli bir yapay zekâ servisi gerektirmeyen, yerel geliştirme için belirteçle bağlantı modeli kullanılır.
+
+| Araç | Amaç | Veri yazıyor mu? |
+| --- | --- | --- |
+| `uygun_saatler` | Hizmet ve tarihe göre boş hekim/saat listesini getirir | Hayır |
+| `asi_takvimi` | İzin verilen hayvanın geçmiş ve sonraki doz kayıtlarını getirir | Hayır |
+| `randevu_olustur` | Yetki, müsaitlik ve çakışmayı kontrol edip Bekliyor durumunda randevu oluşturur | **Evet** |
+| `hayvanlarim` | Kullanıcının erişebildiği hayvan kimliklerini ve temel bilgilerini getirir | Hayır |
+| `hizmetler` | Hizmet kimliklerini, sürelerini ve ücretlerini getirir | Hayır |
+
+### MCP Inspector ile deneme
+
+1. Uygulamayı başlatıp oturum açın. MCP bağlantı ekranından veya `/api/auth/token` üzerinden kişisel belirteç alın.
+2. Node.js kurulu bir terminalde `npx @modelcontextprotocol/inspector@v1-latest` çalıştırın. Bu komut, burada anlatılan klasik Inspector arayüzünü açar; yeni v2 sürümü için resmî kaynaktaki Node.js gereksinimini kontrol edin.
+3. Inspector'da **Streamable HTTP** taşımasını seçin; sunucu URL'sine `http://localhost:5180/mcp` yazın.
+4. İstek başlıklarına `Authorization` / `Bearer <accessToken>` ekleyin. Belirteci URL'ye yazmayın.
+5. Bağlanın ve **Tools → List Tools** ile araçları listeleyin.
+6. `asi_takvimi` aracına kendi hesabınızdaki hayvanın adını gönderin. Ardından `uygun_saatler` ile gerçek bir boş saat bulun; `randevu_olustur` çağrısından sonra web ekranında Bekliyor kaydını kontrol edin.
+7. Aynı saate ikinci talep ve başka kullanıcıya ait hayvan ile talep deneyin; açıklayıcı hata dönmelidir.
+
+Inspector sürümüne göre özel başlık alanı **Headers**, **Authentication** veya **Authorization** içinde bulunabilir. Proje OAuth keşfi sunmadığı için Bearer başlığı elle girilir. Belirteç süresi dolduğunda tekrar giriş yaparak yenisini alın. [Resmî Inspector kaynağı](https://github.com/modelcontextprotocol/inspector).
+
+### VS Code ile bağlantı
+
+VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mcp` adresini, özel istek başlığı olarak `Authorization: Bearer <accessToken>` değerini kullanın. Depoya gerçek belirteç içeren yapılandırma eklemeyin. VS Code/Copilot sürümüne göre editör ve Copilot MCP yapılandırma yerleri farklılaşabildiğinden kullanılan istemcinin [resmî MCP kurulum yönergesini](https://code.visualstudio.com/docs/agent-customization/mcp-servers) izleyin.
+
+## Doğrulama ve testler
+
+30 Kasım 2026 tarihinde **32/32 test başarılı**: 24 servis/veritabanı testi ve 8 HTTP/MCP entegrasyon testi. Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
+
+```powershell
+dotnet build PatiRota.sln
+dotnet test PatiRota.sln --no-build
+```
+
+Servis entegrasyon testleri geçici, gerçek SQLite dosyaları oluşturur ve İstanbul saatini denetlenebilir bir `TimeProvider` üzerinden sabitler. EF InMemory yerine SQLite kullanılması transaction ve eşzamanlılık davranışını da sınar.
+
+Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte OwnerId, aşı yazma yetkisi, hizmetin tam süresinin çakışma hesabına katılması, aynı hayvanın iki hekimle çakışması, eşzamanlı rezervasyon, hizmet süre/ücret kopyası, klinik/hekimin müsaitliği, onay yetkisi, yeniden planlama, tamamlamanın ön koşulları ve ilişkili sağlık geçmişinin korunması. HTTP entegrasyon testleri ayrıca gerçek Identity belirteci, API durum kodları, DTO biçimi, çerezli istekte CSRF engeli, MCP araç keşfi ve MCP üzerinden randevu yazma/çakışma denetimini kapsar.
+
+## Ekran görüntüleri
+
+Görseller çalışan yerel uygulamadan, yalnızca örnek veriler kullanılarak alınmıştır. Erişim anahtarları görüntülere dahil edilmemiştir.
+
+### Hayvan sahibi panosu
+
+![PatiRota hayvan sahibi panosu](docs/screenshots/dashboard.png)
+
+### API ile uygun saat seçimi
+
+![Randevu formu ve müsait saatler](docs/screenshots/randevu.png)
+
+### Yönetici raporları
+
+![Hizmet bazında randevu ve gelir raporu](docs/screenshots/raporlar.png)
+
+### Mobil görünüm
+
+<img src="docs/screenshots/mobil.png" alt="PatiRota mobil pano" width="390" />
+
+### MCP istemcisinden gerçek araç çağrısı
+
+MCP Inspector'da beş araç listelenir. `asi_takvimi`, giriş yapılan Deniz hesabının Pamuk isimli hayvanının kayıtlarını döndürür. `randevu_olustur` yazma aracının başarı, çakışma ve başka kullanıcı verisine erişim davranışı HTTP/MCP testleriyle ayrıca doğrulanmıştır.
+
+![MCP Inspector araç listesi ve başarılı aşı takvimi çağrısı](docs/screenshots/mcp-tools.png)
+
+## Şartname eşleştirmesi
+
+| Gereksinim | Uygulamadaki karşılığı |
+| --- | --- |
+| ASP.NET Core MVC / .NET 10 | Razor görünümleri ve MVC controller'ları |
+| EF Core Code First / migration / LINQ | `ApplicationDbContext`, `Migrations`, `ClinicService` |
+| Identity ve en az üç rol | Admin, Veteriner, Uye; kayıt ve giriş ekranları |
+| Klinik saatleri ve hizmet süre/ücretleri | Klinik ayarları ve hizmet yönetimi |
+| Hekim uzmanlığı, verdiği hizmet, müsaitlik | Hekim yönetimi ve haftalık çalışma aralıkları |
+| Birden fazla evcil hayvan | Üyeye bağlı hayvan CRUD |
+| Aşı geçmişi ve sonraki doz | Aşı kayıtları ve yaklaşan aşı listesi |
+| Tamamlanan muayene için not | Randevu tamamlama akışı |
+| Süreyi içeren çakışma denetimi | Ortak servis + SQLite transaction |
+| Randevu onay/red | Admin ve ilgili veteriner |
+| Temel varlıklarda CRUD | Hizmet, hekim, hayvan, aşı ve randevu ekranları |
+| İstemci/sunucu doğrulama | DataAnnotations, jQuery Validation ve servis kuralları |
+| REST API / DTO / HTTP durumları | `/api` uçları ve `Contracts` |
+| En az üç MCP aracı, en az biri yazma | `/mcp` altında beş araç; `randevu_olustur` veri yazar |
+| MVC, REST, MCP aynı iş kuralları | Üçü de `ClinicService` çağırır |
+| Yetkilendirilmiş MCP ve veri sahipliği | Bearer kimliği ve servis sorgu filtreleri |
+
+## Teslim ve sunum
+
+`teslim.txt` dosyası şartnamedeki üç satırlık SABİS biçimindedir. Rapor bu `README.md` dosyasıdır; ayrı bir rapor dosyası gerekmez.
+
+GitHub değerlendirmesinde **en az 10 farklı güne yayılan gerçek geliştirme commit'leri** istenir. Bu koşul tek oturumda veya geçmiş tarihli commit oluşturarak karşılanamaz. Çalışmayı, düzeltmeleri ve öğrendiğiniz noktaları gerçek günlerinde commit edin. İki kişilik grup için şartnamedeki dengeli 20 commit koşulu ayrıca geçerlidir.
+
+SABİS'teki son teslim tarihini kontrol edin; teslim sonrasında depoda değişiklik yapmayın. `teslim.txt` içindeki GitHub bağlantısını ve herkese açık depo erişimini ayrıca kontrol edin. Sunumda ortak servis katmanını, sahiplik filtresini, çakışma formülünü, transaction'ı, DTO kullanımını ve MCP aracının aynı iş kurallarını nasıl çağırdığını kod üzerinden açıklayın.

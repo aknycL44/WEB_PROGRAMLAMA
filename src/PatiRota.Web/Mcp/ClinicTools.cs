@@ -1,0 +1,47 @@
+using System.ComponentModel;
+using System.Globalization;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using PatiRota.Web.Contracts;
+using PatiRota.Web.Services;
+
+namespace PatiRota.Web.Mcp;
+
+[McpServerToolType]
+public sealed class ClinicTools(ClinicService service)
+{
+    [McpServerTool(Name = "uygun_saatler", ReadOnly = true, Idempotent = true, OpenWorld = false),
+     Description("Hizmet için belirtilen gündeki uygun hekim ve saatleri getirir. Tarih yyyy-MM-dd, saatler Türkiye yerel saatidir. Hizmet süresini ve mevcut randevuları hesaba katar.")]
+    public Task<List<SlotDto>> GetSlots([Description("Hizmet kimliği")] int hizmetId, [Description("yyyy-MM-dd biçiminde tarih")] string tarih)
+        => Handle(() => service.GetSlotsAsync(hizmetId, ParseDate(tarih)));
+
+    [McpServerTool(Name = "asi_takvimi", ReadOnly = true, Idempotent = true, OpenWorld = false),
+     Description("Oturum sahibinin erişebildiği evcil hayvanın aşı geçmişini ve sonraki doz tarihlerini getirir. Aynı adlı hayvanlar petId ile ayırt edilir.")]
+    public Task<List<VaccinationDto>> Vaccinations([Description("Evcil hayvanın tam adı")] string hayvanAdi)
+        => Handle(() => string.IsNullOrWhiteSpace(hayvanAdi)
+            ? throw new ClinicException(400, "Evcil hayvan adını girin.")
+            : service.GetVaccinationsAsync(petName: hayvanAdi));
+
+    [McpServerTool(Name = "randevu_olustur", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false),
+     Description("Kullanıcının hayvanı için Bekliyor durumunda randevu oluşturur. İşlemden önce kullanıcıdan hayvan, hizmet, hekim ve saat seçimini alın. Çakışma ve yetki denetimleri MVC ve REST API ile aynıdır.")]
+    public Task<AppointmentDto> CreateAppointment(int hayvanId, int hizmetId, int hekimId,
+        [Description("Türkiye yerel saati: yyyy-MM-ddTHH:mm, saat dilimi eki olmadan")] string tarihSaat)
+        => Handle(() => service.CreateAppointmentAsync(new AppointmentInput
+        { PetId = hayvanId, ServiceId = hizmetId, VetId = hekimId, StartsAt = ParseDateTime(tarihSaat) }));
+
+    [McpServerTool(Name = "hayvanlarim", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Kullanıcının erişebildiği evcil hayvanları ve randevu için gerekli kimliklerini getirir.")]
+    public Task<List<PetDto>> Pets() => Handle(service.GetPetsAsync);
+
+    [McpServerTool(Name = "hizmetler", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Kliniğin hizmet kimliklerini, sürelerini ve ücretlerini getirir.")]
+    public Task<List<ServiceDto>> Services() => Handle(service.GetServicesAsync);
+
+    private static DateOnly ParseDate(string value) => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+        ? date : throw new ClinicException(400, "Tarihi yyyy-MM-dd biçiminde girin.");
+    private static DateTime ParseDateTime(string value) => DateTime.TryParseExact(value, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+        ? DateTime.SpecifyKind(date, DateTimeKind.Unspecified) : throw new ClinicException(400, "Saat dilimi eki olmadan yyyy-MM-ddTHH:mm biçimini kullanın.");
+    private static async Task<T> Handle<T>(Func<Task<T>> operation)
+    {
+        try { return await operation(); }
+        catch (ClinicException ex) { throw new McpException(ex.Message); }
+    }
+}

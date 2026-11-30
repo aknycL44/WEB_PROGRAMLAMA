@@ -1,0 +1,2 @@
+@{ ViewData["Title"] = "İşlem tamamlanamadı"; }
+<div class="error-page"><svg class="icon"><use href="#i-heart" /></svg><h1>Bu sayfayı açamadık.</h1><p class="text-muted">@(ViewData["Message"] ?? "Beklenmeyen bir sorun oluştu. Lütfen tekrar deneyin.")</p><a asp-controller="Home" asp-action="Index" class="btn btn-primary">Genel bakışa dön</a></div>

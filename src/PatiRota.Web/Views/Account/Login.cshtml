@@ -1,0 +1,31 @@
+@model LoginInput
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Environment
+@{ ViewData["Title"] = "Giriş yap"; }
+<div class="auth-layout">
+    <section class="auth-intro">
+        <div class="eyebrow">SAĞLIKLI PATİLER, MUTLU GÜNLER</div>
+        <h1>En yakın dostunuz.<br />En özenli bakım.</h1>
+        <p>Randevuları planlayın, aşı takvimini takip edin. Patili dostunuzun sağlık yolculuğu, tek bir yerde.</p>
+        <div class="care-note"><strong>Her adımda yanınızdayız.</strong>Kliniğiniz ve hekiminizle bağlantıda kalın; dostunuza daha çok zaman ayırın.</div>
+    </section>
+    <section class="auth-card" aria-labelledby="login-title">
+        <h2 id="login-title">Tekrar hoş geldiniz</h2><p>Devam etmek için hesabınıza giriş yapın.</p>
+        <form asp-action="Login" method="post">
+            <div asp-validation-summary="ModelOnly"></div>
+            <input asp-for="ReturnUrl" type="hidden" />
+            <div class="field"><label asp-for="Email"></label><input asp-for="Email" class="form-control" autocomplete="username" placeholder="ornek@eposta.com" /><span asp-validation-for="Email"></span></div>
+            <div class="field"><label asp-for="Password"></label><input asp-for="Password" class="form-control" autocomplete="current-password" /><span asp-validation-for="Password"></span></div>
+            <div class="field form-check"><input asp-for="RememberMe" class="form-check-input" /><label asp-for="RememberMe" class="form-check-label"></label></div>
+            <button class="btn btn-primary" type="submit">Giriş yap</button>
+        </form>
+        <div class="auth-footer">İlk kez mi buradasınız? <a asp-action="Register">Hesap oluşturun</a></div>
+        @if (Environment.IsDevelopment())
+        {
+            <details class="demo-accounts"><summary>Sunum için örnek hesaplar</summary>
+                <p class="mt-2 mb-2">Hayvan sahibi: <code>deniz@example.com</code><br />Veteriner: <code>selin@patirota.test</code><br />Şifre: <code>Pati123!</code></p>
+                <p class="mb-0">Yönetici: <code>b241200034@sakarya.edu.tr</code><br />Şifre: <code>sau</code></p>
+            </details>
+        }
+    </section>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

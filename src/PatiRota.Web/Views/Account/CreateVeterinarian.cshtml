@@ -1,0 +1,6 @@
+@model RegisterInput
+@{ ViewData["Title"] = "Veteriner hesabı oluştur"; }
+<a class="back-link" asp-controller="Vets" asp-action="Index">Hekimlere dön</a>
+<div class="page-heading"><div><div class="eyebrow">KLİNİK YÖNETİMİ</div><h1>Yeni veteriner hesabı</h1><p>Hekimin giriş hesabını oluşturun; sonraki adımda hizmet ve çalışma saatlerini tanımlayın.</p></div></div>
+<form asp-action="CreateVeterinarian" method="post" class="form-panel"><div asp-validation-summary="ModelOnly"></div><partial name="_RegistrationFields" model="Model" /><div class="form-actions"><button type="submit" class="btn btn-primary">Hesap oluştur</button><a class="btn btn-light" asp-controller="Vets" asp-action="Index">Vazgeç</a></div></form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

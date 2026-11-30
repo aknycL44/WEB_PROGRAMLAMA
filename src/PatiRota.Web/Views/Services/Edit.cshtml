@@ -1,0 +1,11 @@
+@model ServiceInput
+@{ var editing = ViewBag.Id != null; ViewData["Title"] = editing ? "Hizmeti düzenle" : "Yeni hizmet"; }
+<a class="back-link" asp-action="Index">Hizmetlere dön</a><div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Hizmetin kapsamını, randevu süresini ve ücretini belirleyin.</p></div></div>
+<form class="form-panel" method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@ViewBag.Id"><div asp-validation-summary="All"></div><div class="form-grid">
+    <div class="field full"><label asp-for="Name"></label><input asp-for="Name" class="form-control" placeholder="Örn. Genel muayene" /><span asp-validation-for="Name"></span></div>
+    <div class="field full"><label asp-for="Description"></label><textarea asp-for="Description" class="form-control" rows="3"></textarea><span asp-validation-for="Description"></span></div>
+    <div class="field"><label asp-for="DurationMinutes"></label><input asp-for="DurationMinutes" type="number" min="5" max="480" step="1" class="form-control" /><span asp-validation-for="DurationMinutes"></span><span class="field-hint">Hekim takviminde bu sürenin tamamı ayrılır.</span></div>
+    <div class="field"><label asp-for="Price"></label><input asp-for="Price" type="number" min="0" max="1000000" step="0.01" class="form-control" /><span asp-validation-for="Price"></span></div>
+    <div class="field full"><label class="check-tile"><input asp-for="IsActive" /> Yeni randevularda seçilebilir</label></div>
+</div><div class="form-actions"><button type="submit" class="btn btn-primary">Hizmeti kaydet</button><a asp-action="Index" class="btn btn-light">Vazgeç</a></div></form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

@@ -1,0 +1,22 @@
+@model AppointmentInput
+@{
+    var editing = ViewBag.Id != null; ViewData["Title"] = editing ? "Randevuyu düzenle" : "Yeni randevu";
+    var pets = (List<PetDto>)ViewBag.Pets; var services = (List<ServiceDto>)ViewBag.Services; var vets = (List<VetDto>)ViewBag.Vets;
+}
+<a asp-action="Index" class="back-link">Randevulara dön</a><div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Dostunuz, hizmet ve hekim seçimiyle uygun saatinizi bulun.</p></div></div>
+@if (!pets.Any()) { <div class="notice notice-info">Randevu oluşturmak için önce bir evcil hayvan kaydedin. <a asp-controller="Pets" asp-action="Create">Dost ekle</a></div> }
+<form class="form-panel" id="appointment-form" method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@ViewBag.Id" data-editing="@editing.ToString().ToLowerInvariant()">
+    <div asp-validation-summary="All"></div>
+    @if (editing) { <div class="notice notice-info">Değişiklikler kaydedildiğinde randevu yeniden hekim onayına gönderilir. Mevcut tarih ve saati koruyabilirsiniz.</div> }
+    <div class="form-grid">
+        <div class="field full"><label asp-for="PetId"></label><select asp-for="PetId" class="form-select" required><option value="">Dostunuzu seçin</option>@foreach (var p in pets) { <option value="@p.Id">@p.Name · @p.Species@(User.IsInRole("Admin") ? " · " + p.OwnerName : "")</option> }</select><span asp-validation-for="PetId"></span></div>
+        <div class="field"><label asp-for="ServiceId"></label><select asp-for="ServiceId" class="form-select" required><option value="">Hizmet seçin</option>@foreach (var s in services) { <option value="@s.Id" data-duration="@s.DurationMinutes" data-price="@s.Price.ToString(CultureInfo.InvariantCulture)">@s.Name · @s.DurationMinutes dk</option> }</select><span asp-validation-for="ServiceId"></span></div>
+        <div class="field"><label asp-for="VetId"></label><select asp-for="VetId" class="form-select" required><option value="">Hekim seçin</option>@foreach (var v in vets) { <option value="@v.Id" data-services="@string.Join(",", v.ServiceIds)">@v.FullName</option> }</select><span asp-validation-for="VetId"></span></div>
+        <div class="field"><label for="slot-date">Gün</label><input type="date" id="slot-date" class="form-control" value="@Model.StartsAt.ToString("yyyy-MM-dd")" min="@Ui.Today.ToString("yyyy-MM-dd")" max="@Ui.Today.AddYears(1).ToString("yyyy-MM-dd")" required /></div>
+        <div class="field"><label asp-for="StartsAt">Seçilen tarih ve saat</label><input asp-for="StartsAt" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" class="form-control" required /><span asp-validation-for="StartsAt"></span><span class="field-hint">Tüm saatler Türkiye saatidir. Aşağıdan uygun bir saat seçebilirsiniz.</span></div>
+    </div>
+    <div class="slot-summary" id="service-summary" hidden></div>
+    <h2 class="form-section-title">Uygun saatler</h2><div id="slot-message" class="slot-message" role="status" aria-live="polite">Hizmet, hekim ve gün seçtiğinizde müsait saatler listelenir.</div><div class="slot-list" id="slot-list" aria-label="Müsait randevu saatleri"></div><button type="button" id="refresh-slots" class="btn btn-light btn-sm">Saatleri yenile</button>
+    <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(!pets.Any() || !services.Any() || !vets.Any())">@(editing ? "Değişiklikleri kaydet" : "Randevu talebi oluştur")</button><a asp-action="Index" class="btn btn-light">Vazgeç</a></div>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

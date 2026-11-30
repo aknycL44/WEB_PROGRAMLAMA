@@ -1,0 +1,13 @@
+@model RegisterInput
+@{ ViewData["Title"] = "Hesap oluştur"; }
+<div class="auth-layout">
+    <section class="auth-intro"><div class="eyebrow">PATİROTA'YA KATILIN</div><h1>Dostunuzun sağlığı için yeni bir başlangıç.</h1><p>Ücretsiz hesabınızı oluşturun, patili dostlarınızı ekleyin ve ilk randevunuzu planlayın.</p><div class="care-note"><strong>Bir hesap, bütün dostlarınız.</strong>Birden fazla evcil hayvanın sağlık kayıtlarını ayrı ayrı takip edebilirsiniz.</div></section>
+    <section class="auth-card"><h2>Hesabınızı oluşturun</h2><p>Hayvan sahibi olarak kayıt olun.</p>
+        <form asp-action="Register" method="post"><div asp-validation-summary="ModelOnly"></div>
+            <partial name="_RegistrationFields" model="Model" />
+            <button type="submit" class="btn btn-primary">Hesap oluştur</button>
+        </form>
+        <div class="auth-footer">Zaten hesabınız var mı? <a asp-action="Login">Giriş yapın</a></div>
+    </section>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

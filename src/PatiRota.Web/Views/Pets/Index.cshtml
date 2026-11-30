@@ -1,0 +1,5 @@
+@model List<PetDto>
+@{ ViewData["Title"] = User.IsInRole("Uye") ? "Patili dostlarım" : "Hastalar"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Her dostun sağlık yolculuğu, kendi profilinde.</p></div>@if (!User.IsInRole("Veteriner")) { <a class="btn btn-primary" asp-action="Create"><svg class="icon"><use href="#i-plus" /></svg>Yeni dost ekle</a> }</div>
+@if (!Model.Any()) { <div class="panel empty-state"><svg class="icon"><use href="#i-paw" /></svg><h3>Henüz bir hasta kaydı yok.</h3><p>@(User.IsInRole("Veteriner") ? "Size atanan randevuların hastaları burada görünecek." : "İlk patili dostunuzu ekleyerek sağlık kayıtlarını tutmaya başlayın.")</p>@if (!User.IsInRole("Veteriner")) { <a class="btn btn-primary" asp-action="Create">İlk dostumu ekle</a> }</div> }
+else { <div class="pet-grid">@foreach (var pet in Model) { <partial name="_PetCard" model="pet" /> }</div> }
