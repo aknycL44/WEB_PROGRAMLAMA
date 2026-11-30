@@ -5,7 +5,7 @@
 }
 <a asp-action="Index" class="back-link">Randevulara dön</a><div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Dostunuz, hizmet ve hekim seçimiyle uygun saatinizi bulun.</p></div></div>
 @if (!pets.Any()) { <div class="notice notice-info">Randevu oluşturmak için önce bir evcil hayvan kaydedin. <a asp-controller="Pets" asp-action="Create">Dost ekle</a></div> }
-<form class="form-panel" id="appointment-form" method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@ViewBag.Id" data-editing="@editing.ToString().ToLowerInvariant()">
+<form class="form-panel" id="appointment-form" method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@ViewBag.Id" data-appointment-id="@ViewBag.Id">
     <div asp-validation-summary="All"></div>
     @if (editing) { <div class="notice notice-info">Değişiklikler kaydedildiğinde randevu yeniden hekim onayına gönderilir. Mevcut tarih ve saati koruyabilirsiniz.</div> }
     <div class="form-grid">
@@ -16,7 +16,7 @@
         <div class="field"><label asp-for="StartsAt">Seçilen tarih ve saat</label><input asp-for="StartsAt" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" class="form-control" required /><span asp-validation-for="StartsAt"></span><span class="field-hint">Tüm saatler Türkiye saatidir. Aşağıdan uygun bir saat seçebilirsiniz.</span></div>
     </div>
     <div class="slot-summary" id="service-summary" hidden></div>
-    <h2 class="form-section-title">Uygun saatler</h2><div id="slot-message" class="slot-message" role="status" aria-live="polite">Hizmet, hekim ve gün seçtiğinizde müsait saatler listelenir.</div><div class="slot-list" id="slot-list" aria-label="Müsait randevu saatleri"></div><button type="button" id="refresh-slots" class="btn btn-light btn-sm">Saatleri yenile</button>
+    <h2 class="form-section-title">Uygun saatler</h2><p class="field-hint">Hekimin müsaitliği ve dostunuzun diğer randevuları birlikte kontrol edilir.</p><div id="slot-message" class="slot-message" role="status" aria-live="polite">Dostunuzu, hizmeti, hekimi ve günü seçtiğinizde müsait saatler listelenir.</div><div class="slot-list" id="slot-list" aria-label="Müsait randevu saatleri"></div><button type="button" id="refresh-slots" class="btn btn-light btn-sm">Saatleri yenile</button>
     <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(!pets.Any() || !services.Any() || !vets.Any())">@(editing ? "Değişiklikleri kaydet" : "Randevu talebi oluştur")</button><a asp-action="Index" class="btn btn-light">Vazgeç</a></div>
 </form>
 @section Scripts { <partial name="_ValidationScriptsPartial" /> }

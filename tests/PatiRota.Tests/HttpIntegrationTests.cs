@@ -202,6 +202,39 @@ public sealed class HttpIntegrationTests
     }
 
     [Fact]
+    public async Task API_and_MCP_slot_search_respect_the_pet_and_authorized_editing_context()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        using var other = await app.AuthorizedAsync("ece@example.com");
+        var petId = (await GetArray(owner, "/api/pets"))[0].GetProperty("id").GetInt32();
+        var foreignPetId = (await GetArray(other, "/api/pets"))[0].GetProperty("id").GetInt32();
+        var serviceId = Assert.Single(await GetArray(owner, "/api/services"), s => s.GetProperty("name").GetString() == "Genel muayene").GetProperty("id").GetInt32();
+        var date = app.FutureDay().ToString("yyyy-MM-dd");
+        var query = $"/api/slots?serviceId={serviceId}&date={date}";
+        var initialSlots = await GetArray(owner, query);
+        var slot = initialSlots[0];
+        var vetId = slot.GetProperty("vetId").GetInt32();
+        var startsAt = slot.GetProperty("startsAt").GetString();
+        var otherVetId = initialSlots.First(s => s.GetProperty("vetId").GetInt32() != vetId).GetProperty("vetId").GetInt32();
+        var created = await owner.PostAsJsonAsync("/api/appointments", new { petId, serviceId, vetId, startsAt });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var appointmentId = (await Json(created)).GetProperty("id").GetInt32();
+
+        Assert.Contains(await GetArray(owner, query + $"&vetId={otherVetId}"), s => s.GetProperty("startsAt").GetString() == startsAt);
+        Assert.DoesNotContain(await GetArray(owner, query + $"&vetId={otherVetId}&petId={petId}"), s => s.GetProperty("startsAt").GetString() == startsAt);
+        Assert.Contains(await GetArray(owner, query + $"&vetId={vetId}&excludeAppointmentId={appointmentId}"), s => s.GetProperty("startsAt").GetString() == startsAt);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(query + $"&excludeAppointmentId={appointmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(query + $"&petId={foreignPetId}")).StatusCode);
+
+        var mcpSlots = await Tool(owner, "uygun_saatler", new { hizmetId = serviceId, tarih = date, hayvanId = petId, hekimId = otherVetId });
+        Assert.False(ToolError(mcpSlots), ToolText(mcpSlots));
+        var slots = JsonDocument.Parse(ToolText(mcpSlots)).RootElement;
+        Assert.DoesNotContain(slots.EnumerateArray(), s => s.GetProperty("startsAt").GetString() == startsAt);
+        Assert.True(ToolError(await Tool(owner, "uygun_saatler", new { hizmetId = serviceId, tarih = date, hayvanId = foreignPetId })));
+    }
+
+    [Fact]
     public async Task Cookie_authenticated_writes_need_antiforgery_and_cookie_alone_cannot_authorize_MCP()
     {
         await using var app = new ClinicWebApplication();

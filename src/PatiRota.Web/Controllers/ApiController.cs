@@ -69,7 +69,9 @@ public sealed class ApiController(ClinicService service) : ControllerBase
     public async Task<IActionResult> DeleteAppointment(int id) { await service.DeleteAppointmentAsync(id); return NoContent(); }
 
     [HttpGet("slots")]
-    public async Task<IActionResult> Slots([FromQuery, Range(1, int.MaxValue)] int serviceId, [FromQuery] DateOnly date, int? vetId) => Ok(await service.GetSlotsAsync(serviceId, date, vetId));
+    public async Task<IActionResult> Slots([FromQuery, Range(1, int.MaxValue)] int serviceId, [FromQuery] DateOnly date,
+        int? vetId, [Range(1, int.MaxValue)] int? petId, [Range(1, int.MaxValue)] int? excludeAppointmentId)
+        => Ok(await service.GetSlotsAsync(serviceId, date, vetId, petId, excludeAppointmentId));
     [HttpGet("reports"), Authorize(Roles = AppRoles.Admin)]
     public async Task<IActionResult> Reports(DateOnly? from, DateOnly? to) => Ok(await service.GetReportAsync(from, to));
     [HttpGet("clinic")]

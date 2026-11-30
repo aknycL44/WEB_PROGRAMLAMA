@@ -67,6 +67,7 @@ Kimlik denetimi sadece menü gizlemekten oluşmaz. Veri sorguları oturumdaki ku
 - Randevu hem klinik çalışma gün/saatlerine hem seçilen hekimin müsaitlik aralığına tamamen sığmalıdır. Hekim seçilen hizmeti sunmalıdır.
 - Geçmiş zamana randevu alınamaz. Tarih ve saatler **Europe/Istanbul** yerel saatidir; JSON tarihine `Z` veya başka saat dilimi eklenmez.
 - Çakışma hesabı yalnızca başlangıç saatini karşılaştırmaz: `yeniBaşlangıç < mevcutBitiş && yeniBitiş > mevcutBaşlangıç`. Aynı hayvanın farklı hekimlerle eşzamanlı randevusu da engellenir.
+- Uygun saat listesi, seçilen hayvanın başka hekimlerdeki randevularını da dikkate alır. Hayvan değiştirildiğinde liste yenilenir. Düzenleme ekranında yalnızca düzenlenen yetkili kayıt hesaptan çıkarılır; mevcut saat diğer kurallara uygunsa tekrar seçilebilir. Hayvan ve randevu kimlikleri bu sorguda da sahiplik denetiminden geçer.
 - Hizmet süresi ve ücret randevuya kopyalanır. Sonradan hizmet fiyatını değiştirmek önceki randevunun ücretini değiştirmez.
 - Çakışma denetimi ve kayıt aynı SQLite yazma transaction'ı içindedir. Aynı boş saat için eşzamanlı iki talebin yalnızca biri kaydedilir; diğeri `409` alır.
 - İptal edilen/reddedilen randevu saati tekrar seçilebilir. Yeniden planlanan aktif randevu yeniden onay bekler.
@@ -87,6 +88,7 @@ src/PatiRota.Web/
   wwwroot/         Yerel Bootstrap, jQuery, CSS ve JavaScript
 tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
+  SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
   HttpIntegrationTests.cs  Gerçek HTTP hattında Identity, REST, CSRF ve MCP testleri
 README.md           Proje raporu
 teslim.txt          SABİS'e yüklenecek üç satırlık dosya
@@ -199,7 +201,7 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET / POST / PUT / DELETE | `/api/services`, `/api/services/{id}` | Hizmet okuma ve Admin yönetimi |
 | GET | `/api/vets` | Hekim DTO'ları |
 | GET / POST / PUT / DELETE | `/api/vets`, `/api/vets/{id}` | Hekim okuma ve Admin yönetimi; liste `serviceId` ile filtrelenir |
-| GET | `/api/slots?serviceId=1&date=2030-01-08&vetId=1` | Hizmete ve tarihe uygun saatler; `vetId` isteğe bağlı |
+| GET | `/api/slots?serviceId=1&date=2030-01-08&vetId=1&petId=1` | Hekim ve hayvanın takvimine uygun saatler; `vetId` ve `petId` isteğe bağlı |
 | GET | `/api/pets` | Kullanıcının erişebildiği hayvanlar |
 | GET | `/api/pets/{id}` | Yetki denetimli tek hayvan |
 | POST / PUT / DELETE | `/api/pets`, `/api/pets/{id}` | Hayvan oluşturma, güncelleme ve silme |
@@ -215,6 +217,8 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET / PUT | `/api/clinic` | Klinik bilgisi okuma ve Admin ayar güncellemesi |
 
 Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Randevu listesi `status` ve `date`, aşı listesi `petId` ve `petName` ile filtrelenebilir. Örnek tarihleri kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
+
+Randevu düzenlerken `/api/slots` sorgusuna `excludeAppointmentId` eklenebilir. Bu kimlik yalnızca kullanıcının düzenlemeye yetkili olduğu, gelecekteki bekleyen/onaylı bir kaydı gösterebilir. `petId` verilmezse bu kaydın hayvanı kullanılır. Yeni bir randevu oluştururken bu parametre gönderilmez; kayıt anındaki çakışma denetimi her durumda yeniden çalışır.
 
 **HTTP durumları:** `200` başarılı okuma/güncelleme, `201` oluşturma, `204` silme, `400` geçersiz veri, `401` kimlik doğrulama gerekli, `403` rol yetkisi yok, `404` kayıt yok veya kullanıcıya ait değil, `409` çakışma veya ilişkili kayıt nedeniyle işlem yapılamıyor.
 
@@ -270,7 +274,7 @@ Uç: **`http://localhost:5180/mcp`**, taşıma: **Streamable HTTP**. Her çağr�
 
 | Araç | Amaç | Veri yazıyor mu? |
 | --- | --- | --- |
-| `uygun_saatler` | Hizmet ve tarihe göre boş hekim/saat listesini getirir | Hayır |
+| `uygun_saatler` | Hizmet ve tarihe göre boş hekim/saat listesini getirir; isteğe bağlı `hayvanId` ve `hekimId` ile daraltılır | Hayır |
 | `asi_takvimi` | İzin verilen hayvanın geçmiş ve sonraki doz kayıtlarını getirir | Hayır |
 | `randevu_olustur` | Yetki, müsaitlik ve çakışmayı kontrol edip Bekliyor durumunda randevu oluşturur | **Evet** |
 | `hayvanlarim` | Kullanıcının erişebildiği hayvan kimliklerini ve temel bilgilerini getirir | Hayır |
@@ -294,7 +298,9 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-30 Kasım 2026 tarihinde **32/32 test başarılı**: 24 servis/veritabanı testi ve 8 HTTP/MCP entegrasyon testi. Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
+30 Kasım 2026 tarihinde **42/42 test başarılı**: 33 servis/veritabanı testi ve 9 HTTP/MCP entegrasyon testi. Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
+
+Uygun saat geliştirmesi ayrıca Chrome'da doğrulandı: hayvan değişince önceki saat seçimi temizlenir; hayvanın diğer hekimdeki randevusuyla çakışan saat listelenmez; düzenleme ekranında mevcut saat seçili gelir ve aynı saatle kaydetme başarılı olur. Bu kontrolün geçici randevusu işlem sonunda silindi; JavaScript hatası oluşmadı.
 
 ```powershell
 dotnet build PatiRota.sln
@@ -304,6 +310,8 @@ dotnet test PatiRota.sln --no-build
 Servis entegrasyon testleri geçici, gerçek SQLite dosyaları oluşturur ve İstanbul saatini denetlenebilir bir `TimeProvider` üzerinden sabitler. EF InMemory yerine SQLite kullanılması transaction ve eşzamanlılık davranışını da sınar.
 
 Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte OwnerId, aşı yazma yetkisi, hizmetin tam süresinin çakışma hesabına katılması, aynı hayvanın iki hekimle çakışması, eşzamanlı rezervasyon, hizmet süre/ücret kopyası, klinik/hekimin müsaitliği, onay yetkisi, yeniden planlama, tamamlamanın ön koşulları ve ilişkili sağlık geçmişinin korunması. HTTP entegrasyon testleri ayrıca gerçek Identity belirteci, API durum kodları, DTO biçimi, çerezli istekte CSRF engeli, MCP araç keşfi ve MCP üzerinden randevu yazma/çakışma denetimini kapsar.
+
+Saat sorgusu testleri, başka hekimdeki hayvan çakışmalarını, bitişik saatlerin serbest kalmasını, düzenlenen kaydın kendi saatini engellememesini ve başka bir hayvana geçişi kapsar. Başka kullanıcıya ait veya bulunmayan kimlikler, geçmiş/sonlanmış randevular ve veterinerin yeniden planlama yetkisi de sınanır. REST ve MCP üzerinden hayvan filtresinin aynı sonucu üretmesi doğrulanır.
 
 ## Ekran görüntüleri
 
@@ -316,6 +324,12 @@ Görseller çalışan yerel uygulamadan, yalnızca örnek veriler kullanılarak 
 ### API ile uygun saat seçimi
 
 ![Randevu formu ve müsait saatler](docs/screenshots/randevu.png)
+
+### Mevcut saati koruyarak randevu düzenleme
+
+Kayıt düzenlenirken kendi saati müsaitlik listesinden çıkarılmaz. Hayvanın ve hekimin diğer randevuları çakışma hesabında kalır.
+
+![Mevcut saat seçili randevu düzenleme ekranı](docs/screenshots/randevu-duzenleme.png)
 
 ### Yönetici raporları
 

@@ -28,6 +28,7 @@
 
     const appointmentForm = document.getElementById("appointment-form");
     if (appointmentForm) {
+        const pet = appointmentForm.querySelector("#PetId");
         const service = appointmentForm.querySelector("#ServiceId");
         const vet = appointmentForm.querySelector("#VetId");
         const date = appointmentForm.querySelector("#slot-date");
@@ -53,15 +54,17 @@
             request?.abort();
             request = new AbortController();
             list.replaceChildren();
-            if (!service.value || !vet.value || !date.value) {
-                message.textContent = "Hizmet, hekim ve gün seçtiğinizde müsait saatler listelenir.";
+            if (!pet.value || !service.value || !vet.value || !date.value) {
+                list.setAttribute("aria-busy", "false");
+                message.textContent = "Dostunuzu, hizmeti, hekimi ve günü seçtiğinizde müsait saatler listelenir.";
                 return;
             }
             message.textContent = "Uygun saatler kontrol ediliyor…";
             list.setAttribute("aria-busy", "true");
             const currentRequest = request;
             try {
-                const params = new URLSearchParams({ serviceId: service.value, vetId: vet.value, date: date.value });
+                const params = new URLSearchParams({ serviceId: service.value, vetId: vet.value, date: date.value, petId: pet.value });
+                if (appointmentForm.dataset.appointmentId) params.set("excludeAppointmentId", appointmentForm.dataset.appointmentId);
                 const slots = await getJson(`/api/slots?${params}`, request.signal);
                 if (currentRequest !== request) return;
                 message.textContent = slots.length ? `${slots.length} uygun saat bulundu. Randevu başlangıcını seçin.` : "Bu gün için uygun saat bulunamadı. Başka bir gün veya hekim seçin.";
@@ -88,6 +91,7 @@
                 if (currentRequest === request) list.setAttribute("aria-busy", "false");
             }
         }
+        pet.addEventListener("change", () => { starts.value = ""; loadSlots(); });
         service.addEventListener("change", () => { starts.value = ""; updateService(); loadSlots(); });
         vet.addEventListener("change", () => { starts.value = ""; loadSlots(); });
         date.addEventListener("change", () => { starts.value = ""; loadSlots(); });

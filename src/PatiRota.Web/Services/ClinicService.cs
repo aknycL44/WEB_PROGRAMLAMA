@@ -412,10 +412,23 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         });
     }
 
-    public async Task<List<SlotDto>> GetSlotsAsync(int serviceId, DateOnly date, int? vetId = null)
+    public async Task<List<SlotDto>> GetSlotsAsync(int serviceId, DateOnly date, int? vetId = null,
+        int? petId = null, int? excludeAppointmentId = null)
     {
         Auth();
         if (date < clock.Today || date > clock.Today.AddYears(1)) throw Error(400, "Bugün ile bir yıl sonrası arasında bir tarih seçin.");
+        if (excludeAppointmentId.HasValue)
+        {
+            // An editing context must belong to the caller. Arbitrary appointments cannot be removed from availability.
+            var editing = await VisibleAppointments().AsNoTracking().SingleOrDefaultAsync(x => x.Id == excludeAppointmentId)
+                ?? throw Error(404, "Randevu bulunamadı.");
+            if (!IsAdmin && !User.IsInRole(AppRoles.Uye)) throw Error(403, "Randevuyu hayvan sahibi veya yönetici düzenleyebilir.");
+            if (editing.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved) || editing.StartsAt <= clock.Now)
+                throw Error(409, "Yalnızca gelecekteki bekleyen veya onaylanmış randevular düzenlenebilir.");
+            petId ??= editing.PetId;
+        }
+        if (petId.HasValue && !await VisiblePets().AnyAsync(x => x.Id == petId))
+            throw Error(404, "Evcil hayvan bulunamadı.");
         var service = await db.Services.AsNoTracking().SingleOrDefaultAsync(x => x.Id == serviceId && x.IsActive) ?? throw Error(404, "Aktif hizmet bulunamadı.");
         var clinic = await ClinicEntityAsync();
         if (!IsOpen(clinic, date.DayOfWeek)) return [];
@@ -424,8 +437,12 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         var availableVets = await vets.Include(x => x.Availability).OrderBy(x => x.FullName).ToListAsync();
         var ids = availableVets.Select(x => x.Id).ToList();
         var dayStart = date.ToDateTime(TimeOnly.MinValue); var dayEnd = dayStart.AddDays(1);
-        var appointments = await db.Appointments.AsNoTracking().Where(x => ids.Contains(x.VetId) && x.StartsAt < dayEnd && x.EndsAt > dayStart && (x.Status == AppointmentStatus.Pending || x.Status == AppointmentStatus.Approved))
-            .Select(x => new { x.VetId, x.StartsAt, x.EndsAt }).ToListAsync();
+        var appointments = await db.Appointments.AsNoTracking()
+            .Where(x => x.Id != (excludeAppointmentId ?? 0)
+                && (ids.Contains(x.VetId) || (petId.HasValue && x.PetId == petId))
+                && x.StartsAt < dayEnd && x.EndsAt > dayStart
+                && (x.Status == AppointmentStatus.Pending || x.Status == AppointmentStatus.Approved))
+            .Select(x => new { x.VetId, x.PetId, x.StartsAt, x.EndsAt }).ToListAsync();
         var slots = new List<SlotDto>();
         var now = clock.Now;
         foreach (var vet in availableVets)
@@ -436,7 +453,7 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
                 for (var start = date.ToDateTime(opening); start.AddMinutes(service.DurationMinutes) <= date.ToDateTime(closing); start = start.AddMinutes(15))
                 {
                     var end = start.AddMinutes(service.DurationMinutes);
-                    if (start <= now || appointments.Any(x => x.VetId == vet.Id && x.StartsAt < end && x.EndsAt > start)) continue;
+                    if (start <= now || appointments.Any(x => (x.VetId == vet.Id || (petId.HasValue && x.PetId == petId)) && x.StartsAt < end && x.EndsAt > start)) continue;
                     slots.Add(new(vet.Id, vet.FullName, start, end));
                 }
             }

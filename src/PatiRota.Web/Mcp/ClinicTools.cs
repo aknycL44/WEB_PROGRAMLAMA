@@ -11,9 +11,11 @@ namespace PatiRota.Web.Mcp;
 public sealed class ClinicTools(ClinicService service)
 {
     [McpServerTool(Name = "uygun_saatler", ReadOnly = true, Idempotent = true, OpenWorld = false),
-     Description("Hizmet için belirtilen gündeki uygun hekim ve saatleri getirir. Tarih yyyy-MM-dd, saatler Türkiye yerel saatidir. Hizmet süresini ve mevcut randevuları hesaba katar.")]
-    public Task<List<SlotDto>> GetSlots([Description("Hizmet kimliği")] int hizmetId, [Description("yyyy-MM-dd biçiminde tarih")] string tarih)
-        => Handle(() => service.GetSlotsAsync(hizmetId, ParseDate(tarih)));
+     Description("Hizmet için belirtilen gündeki uygun hekim ve saatleri getirir. Tarih yyyy-MM-dd, saatler Türkiye yerel saatidir. Hayvan kimliği verilirse hayvanın diğer hekimlerdeki randevuları da hesaba katılır.")]
+    public Task<List<SlotDto>> GetSlots([Description("Hizmet kimliği")] int hizmetId, [Description("yyyy-MM-dd biçiminde tarih")] string tarih,
+        [Description("İsteğe bağlı evcil hayvan kimliği; yalnızca erişim yetkiniz olan hayvanlar")] int? hayvanId = null,
+        [Description("İsteğe bağlı hekim kimliği")] int? hekimId = null)
+        => Handle(() => service.GetSlotsAsync(hizmetId, ParseDate(tarih), vetId: hekimId, petId: hayvanId));
 
     [McpServerTool(Name = "asi_takvimi", ReadOnly = true, Idempotent = true, OpenWorld = false),
      Description("Oturum sahibinin erişebildiği evcil hayvanın aşı geçmişini ve sonraki doz tarihlerini getirir. Aynı adlı hayvanlar petId ile ayırt edilir.")]
