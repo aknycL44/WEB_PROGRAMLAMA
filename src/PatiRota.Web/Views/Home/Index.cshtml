@@ -27,8 +27,18 @@
         @foreach (var a in Model.UpcomingAppointments.Take(4)) { <a class="appointment-row" asp-controller="Appointments" asp-action="Details" asp-route-id="@a.Id"><div class="date-tile"><strong>@a.StartsAt.Day</strong><span>@a.StartsAt.ToString("MMM", Ui.Turkish)</span></div><div class="row-main"><strong>@a.PetName · @a.ServiceName</strong><small>@a.VetName</small></div><div class="row-end"><time>@a.StartsAt.ToString("HH:mm")</time><partial name="_Status" model="a.Status" /></div></a> }
     </section>
     <section class="panel"><div class="panel-heading"><h2>Aşı hatırlatmaları</h2><a asp-controller="Vaccinations" asp-action="Index">Takvimi aç</a></div>
+        @if (Model.OverdueVaccinationCount > 0)
+        {
+            <div class="panel-heading pt-0 pb-2"><h3 class="h6 mb-0">Tarihi geçmiş</h3><a asp-controller="Vaccinations" asp-action="Index" asp-route-period="Overdue">@Model.OverdueVaccinationCount kaydı gör</a></div>
+            <p class="field-hint px-4 mb-3">Bu kayıtların sonraki doz tarihini hekiminizle kontrol edin.</p>
+            @foreach (var v in Model.OverdueVaccinations.Take(3))
+            {
+                <a class="vaccination-row" asp-controller="Vaccinations" asp-action="Index" asp-route-petId="@v.PetId" asp-route-period="Overdue"><span class="vaccine-icon"><svg class="icon"><use href="#i-medical" /></svg></span><div class="row-main"><strong>@v.Name</strong><small>@v.PetName</small></div><time class="vaccine-date text-danger" datetime="@(v.NextDueOn?.ToString("yyyy-MM-dd"))">@(v.NextDueOn?.ToString("dd MMM yyyy", Ui.Turkish))</time></a>
+            }
+        }
+        <div class="panel-heading pb-2"><h3 class="h6 mb-0">Önümüzdeki 30 gün</h3><a asp-controller="Vaccinations" asp-action="Index" asp-route-period="Upcoming">@Model.UpcomingVaccinationCount kaydı gör</a></div>
         @if (!Model.UpcomingVaccinations.Any()) { <div class="empty-inline">Önümüzdeki 30 gün için aşı hatırlatması bulunmuyor.</div> }
-        @foreach (var v in Model.UpcomingVaccinations.Take(3)) { <a class="vaccination-row" asp-controller="Pets" asp-action="Details" asp-route-id="@v.PetId"><span class="vaccine-icon"><svg class="icon"><use href="#i-medical" /></svg></span><div class="row-main"><strong>@v.Name</strong><small>@v.PetName</small></div><time class="vaccine-date">@(v.NextDueOn?.ToString("dd MMM", Ui.Turkish))</time></a> }
+        @foreach (var v in Model.UpcomingVaccinations.Take(3)) { <a class="vaccination-row" asp-controller="Vaccinations" asp-action="Index" asp-route-petId="@v.PetId" asp-route-period="Upcoming"><span class="vaccine-icon"><svg class="icon"><use href="#i-medical" /></svg></span><div class="row-main"><strong>@v.Name</strong><small>@v.PetName</small></div><time class="vaccine-date" datetime="@(v.NextDueOn?.ToString("yyyy-MM-dd"))">@(v.NextDueOn?.ToString("dd MMM", Ui.Turkish))</time></a> }
         <div class="care-note"><strong>Düzenli takip, sağlıklı patiler.</strong>Aşı tarihlerini veteriner hekiminizle birlikte planlayın.</div>
     </section>
 </div>

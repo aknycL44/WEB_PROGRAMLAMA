@@ -45,7 +45,9 @@ public sealed class ApiController(ClinicService service) : ControllerBase
     public async Task<IActionResult> DeletePet(int id) { await service.DeletePetAsync(id); return NoContent(); }
 
     [HttpGet("vaccinations")]
-    public async Task<IActionResult> Vaccinations(int? petId, string? petName) => Ok(await service.GetVaccinationsAsync(petId, petName));
+    public async Task<IActionResult> Vaccinations(int? petId, string? petName,
+        [EnumDataType(typeof(VaccinationPeriod))] VaccinationPeriod period = VaccinationPeriod.All)
+        => Ok(await service.GetVaccinationsAsync(petId, petName, period));
     [HttpGet("vaccinations/{id:int}")]
     public async Task<IActionResult> Vaccination(int id) => (await service.GetVaccinationsAsync()).FirstOrDefault(x => x.Id == id) is { } item ? Ok(item) : NotFound();
     [HttpPost("vaccinations"), Authorize(Roles = "Admin,Veteriner")]

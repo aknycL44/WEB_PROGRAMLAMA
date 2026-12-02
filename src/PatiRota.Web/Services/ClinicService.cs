@@ -240,14 +240,32 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         });
     }
 
-    public async Task<List<VaccinationDto>> GetVaccinationsAsync(int? petId = null, string? petName = null)
+    public async Task<List<VaccinationDto>> GetVaccinationsAsync(int? petId = null, string? petName = null,
+        VaccinationPeriod period = VaccinationPeriod.All)
     {
         var pets = VisiblePets();
         if (petId.HasValue && !await pets.AnyAsync(x => x.Id == petId)) throw Error(404, "Evcil hayvan bulunamadı.");
         var query = db.Vaccinations.AsNoTracking().Where(v => pets.Any(p => p.Id == v.PetId));
         if (petId.HasValue) query = query.Where(v => v.PetId == petId);
         if (!string.IsNullOrWhiteSpace(petName)) query = query.Where(v => v.Pet.Name == petName.Trim());
-        return (await query.Include(v => v.Pet).OrderByDescending(v => v.GivenOn).ToListAsync()).Select(ToDto).ToList();
+        query = FilterVaccinations(query, period, clock.Today).Include(v => v.Pet);
+        var ordered = period is VaccinationPeriod.Upcoming or VaccinationPeriod.Overdue
+            ? query.OrderBy(v => v.NextDueOn).ThenBy(v => v.Id)
+            : query.OrderByDescending(v => v.GivenOn).ThenBy(v => v.Id);
+        return (await ordered.ToListAsync()).Select(ToDto).ToList();
+    }
+
+    private static IQueryable<Vaccination> FilterVaccinations(IQueryable<Vaccination> query, VaccinationPeriod period, DateOnly today)
+    {
+        var through = today.AddDays(30);
+        return period switch
+        {
+            VaccinationPeriod.All => query,
+            VaccinationPeriod.Upcoming => query.Where(v => v.NextDueOn >= today && v.NextDueOn <= through),
+            VaccinationPeriod.Overdue => query.Where(v => v.NextDueOn < today),
+            VaccinationPeriod.Unscheduled => query.Where(v => v.NextDueOn == null),
+            _ => throw Error(400, "Geçerli bir aşı takvimi dönemi seçin.")
+        };
     }
 
     private async Task<Pet> ClinicalPetAsync(int petId)
@@ -504,10 +522,15 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         var appointmentCount = await appointments.CountAsync();
         var pendingCount = await appointments.CountAsync(x => x.Status == AppointmentStatus.Pending);
         var upcoming = await AppointmentDetails().AsNoTracking().Where(x => x.StartsAt >= clock.Now && (x.Status == AppointmentStatus.Pending || x.Status == AppointmentStatus.Approved)).OrderBy(x => x.StartsAt).Take(5).ToListAsync();
-        var pets = VisiblePets(); var through = clock.Today.AddDays(30);
-        var vaccinations = db.Vaccinations.AsNoTracking().Where(x => pets.Any(p => p.Id == x.PetId) && x.NextDueOn != null && x.NextDueOn <= through);
-        var count = await vaccinations.CountAsync();
-        var upcomingVaccines = await vaccinations.Include(x => x.Pet).OrderBy(x => x.NextDueOn).Take(5).ToListAsync();
-        return new(petCount, appointmentCount, pendingCount, count, upcoming.Select(ToDto).ToList(), upcomingVaccines.Select(ToDto).ToList());
+        var pets = VisiblePets(); var today = clock.Today;
+        var vaccinations = db.Vaccinations.AsNoTracking().Where(x => pets.Any(p => p.Id == x.PetId));
+        var approaching = FilterVaccinations(vaccinations, VaccinationPeriod.Upcoming, today);
+        var overdue = FilterVaccinations(vaccinations, VaccinationPeriod.Overdue, today);
+        var upcomingCount = await approaching.CountAsync();
+        var overdueCount = await overdue.CountAsync();
+        var upcomingVaccines = await approaching.Include(x => x.Pet).OrderBy(x => x.NextDueOn).ThenBy(x => x.Id).Take(5).ToListAsync();
+        var overdueVaccines = await overdue.Include(x => x.Pet).OrderBy(x => x.NextDueOn).ThenBy(x => x.Id).Take(5).ToListAsync();
+        return new(petCount, appointmentCount, pendingCount, upcomingCount, upcoming.Select(ToDto).ToList(), upcomingVaccines.Select(ToDto).ToList(),
+            overdueCount, overdueVaccines.Select(ToDto).ToList());
     }
 }

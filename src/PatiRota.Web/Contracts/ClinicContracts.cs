@@ -10,13 +10,15 @@ public sealed record VetDto(int Id, string UserId, string FullName, string Speci
 public sealed record UserOptionDto(string Id, string FullName, string Email);
 public sealed record PetDto(int Id, string OwnerId, string OwnerName, string Name, string Species, string Breed, DateOnly BirthDate, decimal Weight);
 public sealed record VaccinationDto(int Id, int PetId, string PetName, string Name, DateOnly GivenOn, DateOnly? NextDueOn, string? Notes);
+public enum VaccinationPeriod { All, Upcoming, Overdue, Unscheduled }
 public sealed record AppointmentDto(int Id, int PetId, string PetName, string OwnerName, int ServiceId, string ServiceName,
     int VetId, string VetName, DateTime StartsAt, DateTime EndsAt, int DurationMinutes, decimal Fee, AppointmentStatus Status, string? ExamNote);
 public sealed record ClinicDto(string Name, string Address, string Phone, TimeOnly OpeningTime, TimeOnly ClosingTime, List<DayOfWeek> OpenDays);
 public sealed record SlotDto(int VetId, string VetName, DateTime StartsAt, DateTime EndsAt);
 public sealed record ReportRowDto(int ServiceId, string ServiceName, int AppointmentCount, int CompletedCount, decimal Revenue);
 public sealed record DashboardDto(int PetCount, int AppointmentCount, int PendingCount, int UpcomingVaccinationCount,
-    List<AppointmentDto> UpcomingAppointments, List<VaccinationDto> UpcomingVaccinations);
+    List<AppointmentDto> UpcomingAppointments, List<VaccinationDto> UpcomingVaccinations,
+    int OverdueVaccinationCount, List<VaccinationDto> OverdueVaccinations);
 
 public sealed class ServiceInput
 {

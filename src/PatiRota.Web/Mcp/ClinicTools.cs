@@ -18,11 +18,13 @@ public sealed class ClinicTools(ClinicService service)
         => Handle(() => service.GetSlotsAsync(hizmetId, ParseDate(tarih), vetId: hekimId, petId: hayvanId));
 
     [McpServerTool(Name = "asi_takvimi", ReadOnly = true, Idempotent = true, OpenWorld = false),
-     Description("Oturum sahibinin erişebildiği evcil hayvanın aşı geçmişini ve sonraki doz tarihlerini getirir. Aynı adlı hayvanlar petId ile ayırt edilir.")]
-    public Task<List<VaccinationDto>> Vaccinations([Description("Evcil hayvanın tam adı")] string hayvanAdi)
+     Description("Oturum sahibinin erişebildiği evcil hayvanın aşı kayıtlarını getirir. İsteğe bağlı dönem ile yaklaşan veya tarihi geçmiş dozlar seçilir. Aynı adlı hayvanlar hayvanId ile ayırt edilir.")]
+    public Task<List<VaccinationDto>> Vaccinations([Description("Evcil hayvanın tam adı")] string hayvanAdi,
+        [Description("tumu: tüm kayıtlar; yaklasan: bugün dahil önümüzdeki 30 gün; geciken: sonraki doz tarihi bugünden önce; planlanmamis: sonraki doz tarihi yok")] string donem = "tumu",
+        [Description("İsteğe bağlı evcil hayvan kimliği")] int? hayvanId = null)
         => Handle(() => string.IsNullOrWhiteSpace(hayvanAdi)
             ? throw new ClinicException(400, "Evcil hayvan adını girin.")
-            : service.GetVaccinationsAsync(petName: hayvanAdi));
+            : service.GetVaccinationsAsync(petId: hayvanId, petName: hayvanAdi, period: ParseVaccinationPeriod(donem)));
 
     [McpServerTool(Name = "randevu_olustur", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false),
      Description("Kullanıcının hayvanı için Bekliyor durumunda randevu oluşturur. İşlemden önce kullanıcıdan hayvan, hizmet, hekim ve saat seçimini alın. Çakışma ve yetki denetimleri MVC ve REST API ile aynıdır.")]
@@ -37,6 +39,14 @@ public sealed class ClinicTools(ClinicService service)
     [McpServerTool(Name = "hizmetler", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Kliniğin hizmet kimliklerini, sürelerini ve ücretlerini getirir.")]
     public Task<List<ServiceDto>> Services() => Handle(service.GetServicesAsync);
 
+    private static VaccinationPeriod ParseVaccinationPeriod(string value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "tumu" => VaccinationPeriod.All,
+        "yaklasan" => VaccinationPeriod.Upcoming,
+        "geciken" => VaccinationPeriod.Overdue,
+        "planlanmamis" => VaccinationPeriod.Unscheduled,
+        _ => throw new ClinicException(400, "Dönem tumu, yaklasan, geciken veya planlanmamis olmalıdır.")
+    };
     private static DateOnly ParseDate(string value) => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
         ? date : throw new ClinicException(400, "Tarihi yyyy-MM-dd biçiminde girin.");
     private static DateTime ParseDateTime(string value) => DateTime.TryParseExact(value, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)

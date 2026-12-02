@@ -89,6 +89,7 @@ src/PatiRota.Web/
 tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
+  VaccinationCalendarTests.cs  Aşı dönemleri, tarih sınırları ve pano sayaçları
   HttpIntegrationTests.cs  Gerçek HTTP hattında Identity, REST, CSRF ve MCP testleri
 README.md           Proje raporu
 teslim.txt          SABİS'e yüklenecek üç satırlık dosya
@@ -205,7 +206,7 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET | `/api/pets` | Kullanıcının erişebildiği hayvanlar |
 | GET | `/api/pets/{id}` | Yetki denetimli tek hayvan |
 | POST / PUT / DELETE | `/api/pets`, `/api/pets/{id}` | Hayvan oluşturma, güncelleme ve silme |
-| GET | `/api/vaccinations?petId=1` | Hayvanın aşı geçmişi; filtre isteğe bağlı |
+| GET | `/api/vaccinations?petId=1&period=Upcoming` | Hayvanın aşı kayıtları; hayvan ve sonraki doz dönemi filtreleri isteğe bağlı |
 | GET / POST / PUT / DELETE | `/api/vaccinations`, `/api/vaccinations/{id}` | Yetki denetimli aşı CRUD; yazma Admin veya ilgili veteriner |
 | GET | `/api/appointments` | Kullanıcıya göre filtrelenen randevular |
 | GET | `/api/appointments/{id}` | Yetki denetimli tek randevu |
@@ -216,7 +217,11 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET | `/api/reports?from=2030-01-01&to=2030-01-31` | Admin için hizmet bazında adet ve tamamlanmış işlerden ciro |
 | GET / PUT | `/api/clinic` | Klinik bilgisi okuma ve Admin ayar güncellemesi |
 
-Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Randevu listesi `status` ve `date`, aşı listesi `petId` ve `petName` ile filtrelenebilir. Örnek tarihleri kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
+Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Randevu listesi `status` ve `date`, aşı listesi `petId`, `petName` ve `period` ile filtrelenebilir. Birden fazla aşı filtresi birlikte kullanıldığında hepsi uygulanır. Örnek randevu tarihlerini kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
+
+Aşı takvimindeki `period` değerleri: `All` tüm kayıtlar (varsayılan), `Upcoming` sonraki doz tarihi bugün ile bugünden 30 gün sonrası arasında olanlar (iki sınır dahil), `Overdue` sonraki doz tarihi bugünden önce olanlar, `Unscheduled` sonraki doz tarihi girilmemiş olanlar. Gün sınırı **Europe/Istanbul** saatine göredir. Yaklaşan ve tarihi geçmiş kayıtlar sonraki doz tarihine göre eskiden yeniye sıralanır; diğer listeler uygulama tarihine göre yeniden eskiye sıralanır. Geçersiz dönem `400`, erişim yetkisi olmayan hayvan kimliği `404` döndürür.
+
+Panodaki “Önümüzdeki 30 gün” sayısı yalnızca `Upcoming` kayıtlarını içerir. Tarihi geçmiş kayıtlar ayrı sayaç ve listeyle gösterilir; ilgili bağlantılar filtrelenmiş aşı takvimini açar. Bu sınıflandırma kaydedilmiş sonraki doz tarihine dayanır; aşı planı veteriner hekim tarafından değerlendirilir.
 
 Randevu düzenlerken `/api/slots` sorgusuna `excludeAppointmentId` eklenebilir. Bu kimlik yalnızca kullanıcının düzenlemeye yetkili olduğu, gelecekteki bekleyen/onaylı bir kaydı gösterebilir. `petId` verilmezse bu kaydın hayvanı kullanılır. Yeni bir randevu oluştururken bu parametre gönderilmez; kayıt anındaki çakışma denetimi her durumda yeniden çalışır.
 
@@ -275,10 +280,26 @@ Uç: **`http://localhost:5180/mcp`**, taşıma: **Streamable HTTP**. Her çağr�
 | Araç | Amaç | Veri yazıyor mu? |
 | --- | --- | --- |
 | `uygun_saatler` | Hizmet ve tarihe göre boş hekim/saat listesini getirir; isteğe bağlı `hayvanId` ve `hekimId` ile daraltılır | Hayır |
-| `asi_takvimi` | İzin verilen hayvanın geçmiş ve sonraki doz kayıtlarını getirir | Hayır |
+| `asi_takvimi` | İzin verilen hayvanın aşı kayıtlarını getirir; isteğe bağlı `donem` ve `hayvanId` filtrelerini kullanır | Hayır |
 | `randevu_olustur` | Yetki, müsaitlik ve çakışmayı kontrol edip Bekliyor durumunda randevu oluşturur | **Evet** |
 | `hayvanlarim` | Kullanıcının erişebildiği hayvan kimliklerini ve temel bilgilerini getirir | Hayır |
 | `hizmetler` | Hizmet kimliklerini, sürelerini ve ücretlerini getirir | Hayır |
+
+`asi_takvimi` için `hayvanAdi` zorunludur. `donem` değerleri `tumu` (varsayılan), `yaklasan`, `geciken` ve `planlanmamis` olup REST API'deki dönemlerle aynı kuralları kullanır. Aynı adlı hayvanları ayırmak için isteğe bağlı `hayvanId` gönderilebilir. Yalnızca hayvan adıyla yapılan önceki çağrılar tüm geçmişi döndürmeye devam eder. Her filtre kullanıcının mevcut veri erişim sınırları içinde uygulanır.
+
+Örnek MCP `tools/call` isteği; `hayvanId` yerine `hayvanlarim` aracından alınan gerçek kimlik kullanılmalıdır:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "asi_takvimi",
+    "arguments": { "hayvanAdi": "Pamuk", "hayvanId": 1, "donem": "yaklasan" }
+  }
+}
+```
 
 ### MCP Inspector ile deneme
 
@@ -298,7 +319,11 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-30 Kasım 2026 tarihinde **42/42 test başarılı**: 33 servis/veritabanı testi ve 9 HTTP/MCP entegrasyon testi. Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
+2 Aralık 2026 tarihindeki son test sonucu **53/53 başarılı**: 42 servis/veritabanı testi ve 11 HTTP/MCP entegrasyon testi.
+
+Aynı gün Chrome'da dört aşı dönemi, filtrelerin korunması ve temizlenmesi, boş sonuç mesajı ve panodaki ayrı sayaçlar kontrol edildi. 390 piksel mobil görünümde sayfa taşması ve JavaScript hatası görülmedi. Görünüm kontrolünde eklenen geçici aşı kayıtları işlem sonunda silindi.
+
+30 Kasım 2026 tarihinde Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. Aynı tarihte MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
 
 Uygun saat geliştirmesi ayrıca Chrome'da doğrulandı: hayvan değişince önceki saat seçimi temizlenir; hayvanın diğer hekimdeki randevusuyla çakışan saat listelenmez; düzenleme ekranında mevcut saat seçili gelir ve aynı saatle kaydetme başarılı olur. Bu kontrolün geçici randevusu işlem sonunda silindi; JavaScript hatası oluşmadı.
 
@@ -313,13 +338,23 @@ Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte Owner
 
 Saat sorgusu testleri, başka hekimdeki hayvan çakışmalarını, bitişik saatlerin serbest kalmasını, düzenlenen kaydın kendi saatini engellememesini ve başka bir hayvana geçişi kapsar. Başka kullanıcıya ait veya bulunmayan kimlikler, geçmiş/sonlanmış randevular ve veterinerin yeniden planlama yetkisi de sınanır. REST ve MCP üzerinden hayvan filtresinin aynı sonucu üretmesi doğrulanır.
 
+Aşı takvimi testleri dün, bugün, 30 ve 31 gün sonrası ile tarihi planlanmamış kayıtları ayırır. İstanbul'da gece yarısı değişimi, hayvan adı/kimliği ile dönem filtrelerinin birlikte çalışması, üye/veteriner/Admin veri erişimi ve panodaki ayrı sayaçlar sınanır. REST ile MCP'nin aynı kayıtları döndürmesi, geçersiz dönemlerin reddedilmesi ve eski tek argümanlı MCP çağrısının korunması da HTTP testleriyle doğrulanır.
+
 ## Ekran görüntüleri
 
 Görseller çalışan yerel uygulamadan, yalnızca örnek veriler kullanılarak alınmıştır. Erişim anahtarları görüntülere dahil edilmemiştir.
 
 ### Hayvan sahibi panosu
 
-![PatiRota hayvan sahibi panosu](docs/screenshots/dashboard.png)
+Tarihi geçmiş doz kayıtları ve önümüzdeki 30 günün kayıtları ayrı gösterilir. Kontrol için oluşturulan geçici örnek kayıtlar görüntü alındıktan sonra silinmiştir.
+
+![Ayrı aşı hatırlatma listeleriyle PatiRota hayvan sahibi panosu](docs/screenshots/asi-hatirlatmalari.png)
+
+### Aşı takvimi
+
+Hayvan ve sonraki doz dönemi birlikte filtrelenebilir; seçili filtreler sonuç ekranında korunur.
+
+![Yaklaşan dozlara göre filtrelenmiş aşı takvimi](docs/screenshots/asi-takvimi.png)
 
 ### API ile uygun saat seçimi
 
@@ -339,6 +374,8 @@ Kayıt düzenlenirken kendi saati müsaitlik listesinden çıkarılmaz. Hayvanı
 
 <img src="docs/screenshots/mobil.png" alt="PatiRota mobil pano" width="390" />
 
+<img src="docs/screenshots/asi-takvimi-mobil.png" alt="Aşı takviminin mobil dönem filtresi" width="390" />
+
 ### MCP istemcisinden gerçek araç çağrısı
 
 MCP Inspector'da beş araç listelenir. `asi_takvimi`, giriş yapılan Deniz hesabının Pamuk isimli hayvanının kayıtlarını döndürür. `randevu_olustur` yazma aracının başarı, çakışma ve başka kullanıcı verisine erişim davranışı HTTP/MCP testleriyle ayrıca doğrulanmıştır.
@@ -355,7 +392,7 @@ MCP Inspector'da beş araç listelenir. `asi_takvimi`, giriş yapılan Deniz hes
 | Klinik saatleri ve hizmet süre/ücretleri | Klinik ayarları ve hizmet yönetimi |
 | Hekim uzmanlığı, verdiği hizmet, müsaitlik | Hekim yönetimi ve haftalık çalışma aralıkları |
 | Birden fazla evcil hayvan | Üyeye bağlı hayvan CRUD |
-| Aşı geçmişi ve sonraki doz | Aşı kayıtları ve yaklaşan aşı listesi |
+| Aşı geçmişi ve sonraki doz | Dönem filtreli aşı takvimi, yaklaşan ve tarihi geçmiş kayıtlar için ayrı pano listeleri |
 | Tamamlanan muayene için not | Randevu tamamlama akışı |
 | Süreyi içeren çakışma denetimi | Ortak servis + SQLite transaction |
 | Randevu onay/red | Admin ve ilgili veteriner |

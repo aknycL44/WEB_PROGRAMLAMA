@@ -235,6 +235,65 @@ public sealed class HttpIntegrationTests
     }
 
     [Fact]
+    public async Task Vaccination_period_filters_match_between_API_and_MCP_and_keep_owner_scope()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        using var admin = await app.AuthorizedAsync("b241200034@sakarya.edu.tr", "sau");
+        using var other = await app.AuthorizedAsync("ece@example.com");
+        var today = app.Services.GetRequiredService<ClinicClock>().Today;
+        const string petName = "Takvim test hastası";
+        var petResponse = await owner.PostAsJsonAsync("/api/pets", new { name = petName, species = "Kedi", breed = "Tekir", birthDate = today.AddYears(-2), weight = 4 });
+        Assert.Equal(HttpStatusCode.Created, petResponse.StatusCode);
+        var petId = (await Json(petResponse)).GetProperty("id").GetInt32();
+        var ids = new List<int>();
+        foreach (var offset in new int?[] { -1, 0, 30, 31, null })
+        {
+            var created = await admin.PostAsJsonAsync("/api/vaccinations", new
+            {
+                petId, name = "Takvim kontrolü", givenOn = today.AddYears(-1),
+                nextDueOn = offset.HasValue ? today.AddDays(offset.Value) : (DateOnly?)null
+            });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            ids.Add((await Json(created)).GetProperty("id").GetInt32());
+        }
+
+        var periods = new[] { ("All", "tumu", ids.ToArray()), ("Upcoming", "yaklasan", new[] { ids[1], ids[2] }),
+            ("Overdue", "geciken", new[] { ids[0] }), ("Unscheduled", "planlanmamis", new[] { ids[4] }) };
+        foreach (var (period, donem, expected) in periods)
+        {
+            var apiRows = await GetArray(owner, $"/api/vaccinations?petId={petId}&period={period}");
+            Assert.Equal(expected, apiRows.Select(v => v.GetProperty("id").GetInt32()).ToArray());
+            var mcp = await Tool(owner, "asi_takvimi", new { hayvanAdi = petName, hayvanId = petId, donem });
+            Assert.False(ToolError(mcp), ToolText(mcp));
+            using var parsed = JsonDocument.Parse(ToolText(mcp));
+            Assert.Equal(expected, parsed.RootElement.EnumerateArray().Select(v => v.GetProperty("id").GetInt32()).ToArray());
+            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/Vaccinations?petId={petId}&period={period}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/vaccinations?petId={petId}&period={period}")).StatusCode);
+            Assert.DoesNotContain(await GetArray(other, $"/api/vaccinations?period={period}"), v => v.GetProperty("petId").GetInt32() == petId);
+            Assert.True(ToolError(await Tool(other, "asi_takvimi", new { hayvanAdi = petName, hayvanId = petId, donem })));
+        }
+        // The original single-argument MCP call still returns the complete history.
+        var original = await Tool(owner, "asi_takvimi", new { hayvanAdi = petName });
+        Assert.False(ToolError(original), ToolText(original));
+        using var all = JsonDocument.Parse(ToolText(original));
+        Assert.Equal(5, all.RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Invalid_vaccination_period_is_rejected_in_API_MVC_and_MCP()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        foreach (var period in new[] { "invalid", "999" })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"/api/vaccinations?period={period}")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"/Vaccinations?period={period}")).StatusCode);
+            Assert.True(ToolError(await Tool(owner, "asi_takvimi", new { hayvanAdi = "Pamuk", donem = period })));
+        }
+    }
+
+    [Fact]
     public async Task Cookie_authenticated_writes_need_antiforgery_and_cookie_alone_cannot_authorize_MCP()
     {
         await using var app = new ClinicWebApplication();

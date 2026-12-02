@@ -160,10 +160,11 @@ public sealed class AppointmentsController(ClinicService service) : ClinicMvcCon
 
 public sealed class VaccinationsController(ClinicService service) : ClinicMvcController
 {
-    public async Task<IActionResult> Index(int? petId, string? petName)
+    public async Task<IActionResult> Index(int? petId, string? petName, VaccinationPeriod period = VaccinationPeriod.All)
     {
-        ViewBag.PetId = petId; ViewBag.PetName = petName; ViewBag.Pets = await service.GetPetsAsync();
-        return View(await service.GetVaccinationsAsync(petId, petName));
+        if (!ModelState.IsValid) throw new ClinicException(400, "Geçerli hayvan ve aşı takvimi filtreleri seçin.");
+        ViewBag.PetId = petId; ViewBag.PetName = petName; ViewBag.Period = period; ViewBag.Pets = await service.GetPetsAsync();
+        return View(await service.GetVaccinationsAsync(petId, petName, period));
     }
     [Authorize(Roles = "Admin,Veteriner")]
     public async Task<IActionResult> Create(int? petId)

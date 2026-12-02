@@ -1,5 +1,31 @@
 @model List<VaccinationDto>
-@{ ViewData["Title"] = "Aşı takvimi"; var clinical = User.IsInRole("Admin") || User.IsInRole("Veteriner"); var pets = (List<PetDto>)ViewBag.Pets; var petId = (int?)ViewBag.PetId; }
+@{
+    ViewData["Title"] = "Aşı takvimi";
+    var clinical = User.IsInRole("Admin") || User.IsInRole("Veteriner");
+    var pets = (List<PetDto>)ViewBag.Pets;
+    var petId = (int?)ViewBag.PetId;
+    var petName = (string?)ViewBag.PetName;
+    var period = (VaccinationPeriod)ViewBag.Period;
+    var filtered = petId.HasValue || !string.IsNullOrWhiteSpace(petName) || period != VaccinationPeriod.All;
+}
 <div class="page-heading"><div><h1>Aşı takvimi</h1><p>Geçmiş uygulamalar, yaklaşan dozlar ve sağlıklı bir gelecek.</p></div>@if (clinical) { <a asp-action="Create" class="btn btn-primary"><svg class="icon"><use href="#i-plus" /></svg>Aşı kaydı ekle</a> }</div>
-<form method="get" class="filter-bar"><div class="field"><label for="petId">Evcil hayvan</label><select id="petId" name="petId" class="form-select"><option value="">Tüm dostlar</option>@foreach (var p in pets) { <option value="@p.Id" selected="@(petId == p.Id)">@p.Name</option> }</select></div><div class="field"><label for="petName">Hayvan adına göre</label><input type="text" id="petName" name="petName" class="form-control" value="@ViewBag.PetName" placeholder="Tam adı, örn. Pamuk" /></div><button type="submit" class="btn btn-primary">Filtrele</button><a asp-action="Index" class="btn btn-light">Temizle</a></form>
-<div class="table-panel"><div class="table-responsive"><table class="table"><thead><tr><th>Dostumuz / Aşı</th><th>Uygulama tarihi</th><th>Sonraki doz</th><th>Not</th>@if (clinical) { <th>İşlemler</th> }</tr></thead><tbody>@foreach (var v in Model) { <tr><td><strong><a asp-controller="Pets" asp-action="Details" asp-route-id="@v.PetId">@v.PetName</a></strong><small>@v.Name</small></td><td>@Ui.Date(v.GivenOn)</td><td>@if (v.NextDueOn.HasValue) { <span>@Ui.Date(v.NextDueOn.Value)</span>@if (v.NextDueOn < Ui.Today) { <small class="text-danger">Hekiminizle tarihini kontrol edin</small> } }else { <span>Planlanmadı</span> }</td><td class="record-note">@(string.IsNullOrWhiteSpace(v.Notes) ? "—" : v.Notes)</td>@if (clinical) { <td><div class="actions"><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@v.Id">Düzenle</a><form method="post" asp-action="Delete" asp-route-id="@v.Id" data-confirm="Bu aşı kaydı silinsin mi?"><button class="btn btn-outline-danger btn-sm" type="submit">Sil</button></form></div></td> }</tr> }</tbody></table></div>@if (!Model.Any()) { <div class="empty-state"><svg class="icon"><use href="#i-heart" /></svg><h3>Henüz aşı kaydı bulunmuyor.</h3><p>Aşı kayıtları veteriner hekiminiz tarafından eklendiğinde burada görünür.</p></div> }</div>
+<form method="get" class="filter-bar">
+    <div class="field"><label for="petId">Evcil hayvan</label><select id="petId" name="petId" class="form-select"><option value="">Tüm dostlar</option>@foreach (var p in pets) { <option value="@p.Id" selected="@(petId == p.Id)">@p.Name</option> }</select></div>
+    <div class="field"><label for="petName">Hayvan adına göre</label><input type="text" id="petName" name="petName" class="form-control" value="@petName" placeholder="Tam adı, örn. Pamuk" /></div>
+    <div class="field vaccination-period"><label for="period">Sonraki doz</label><select id="period" name="period" class="form-select">
+        <option value="All" selected="@(period == VaccinationPeriod.All)">Tüm kayıtlar</option>
+        <option value="Upcoming" selected="@(period == VaccinationPeriod.Upcoming)">Önümüzdeki 30 gün</option>
+        <option value="Overdue" selected="@(period == VaccinationPeriod.Overdue)">Tarihi geçmiş</option>
+        <option value="Unscheduled" selected="@(period == VaccinationPeriod.Unscheduled)">Tarih planlanmamış</option>
+    </select></div>
+    <button type="submit" class="btn btn-primary">Filtrele</button><a asp-action="Index" class="btn btn-light">Temizle</a>
+</form>
+<div class="table-panel"><div class="table-responsive"><table class="table"><thead><tr><th>Dostumuz / Aşı</th><th>Uygulama tarihi</th><th>Sonraki doz</th><th>Not</th>@if (clinical) { <th>İşlemler</th> }</tr></thead><tbody>@foreach (var v in Model) { <tr><td><strong><a asp-controller="Pets" asp-action="Details" asp-route-id="@v.PetId">@v.PetName</a></strong><small>@v.Name</small></td><td>@Ui.Date(v.GivenOn)</td><td>@if (v.NextDueOn.HasValue) { <span>@Ui.Date(v.NextDueOn.Value)</span>@if (v.NextDueOn < Ui.Today) { <small class="text-danger">Hekiminizle tarihini kontrol edin</small> } }else { <span>Planlanmadı</span> }</td><td class="record-note">@(string.IsNullOrWhiteSpace(v.Notes) ? "—" : v.Notes)</td>@if (clinical) { <td><div class="actions"><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@v.Id">Düzenle</a><form method="post" asp-action="Delete" asp-route-id="@v.Id" data-confirm="Bu aşı kaydı silinsin mi?"><button class="btn btn-outline-danger btn-sm" type="submit">Sil</button></form></div></td> }</tr> }</tbody></table></div>
+    @if (!Model.Any())
+    {
+        <div class="empty-state"><svg class="icon"><use href="#i-heart" /></svg>
+            <h3>@(filtered ? "Seçtiğiniz filtrelere uygun aşı kaydı bulunamadı." : "Henüz aşı kaydı bulunmuyor.")</h3>
+            <p>@(filtered ? "Farklı bir hayvan veya sonraki doz dönemi seçebilir, filtreleri temizleyerek tüm kayıtları görebilirsiniz." : "Aşı kayıtları veteriner hekiminiz tarafından eklendiğinde burada görünür.")</p>
+        </div>
+    }
+</div>
