@@ -16,5 +16,7 @@
 .row-main small,.table small,.field-hint,.pet-add p,.field-validation-error,.record-item time,.demo-accounts,.demo-accounts code{font-size:.8125rem}
 .hero h2{max-width:500px}.sidebar{overflow-y:auto}.sidebar-note{padding-top:24px}.sidebar-caption{margin-top:30px}.hero-tag{letter-spacing:.04em}.auth-card .field label{font-size:.875rem}
 .filter-bar .vaccination-period{min-width:200px}.filter-bar .vaccination-period .form-select{padding-right:2.5rem}
+.filter-bar .report-service{flex:1 1 220px;min-width:200px;max-width:360px}.filter-bar .report-service .form-select{padding-right:2.5rem}
+@media(max-width:700px){.filter-bar .report-service{flex-basis:100%;max-width:none}}
 @media(max-width:700px){.filter-bar .vaccination-period{flex-basis:100%}}
 @media(max-width:700px){.page-heading{flex-wrap:wrap}.hero-copy{max-width:75%}.hero-illustration{opacity:.45}.hero p{font-size:.9375rem}.row-end{flex-shrink:0}.appointment-row{gap:10px}.report-metrics{grid-template-columns:1fr}.availability-row .form-control,.availability-row .form-select{font-size:.875rem}.pet-grid{grid-template-columns:1fr}.pet-card-top{flex-direction:row;align-items:center}.stat-card{padding:14px}.stat-top{align-items:flex-start}.stat-icon{width:28px;height:28px}}

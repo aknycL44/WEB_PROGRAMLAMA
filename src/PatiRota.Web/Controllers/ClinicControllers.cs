@@ -272,7 +272,11 @@ public sealed class ClinicController(ClinicService service) : ClinicMvcControlle
 }
 
 [Authorize(Roles = "Admin")]
-public sealed class ReportsController : ClinicMvcController
+public sealed class ReportsController(ClinicService service) : ClinicMvcController
 {
-    public IActionResult Index() => View();
+    public async Task<IActionResult> Index()
+    {
+        ViewBag.Services = await service.GetServicesAsync();
+        return View();
+    }
 }

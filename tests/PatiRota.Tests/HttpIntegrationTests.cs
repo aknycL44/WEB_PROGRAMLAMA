@@ -294,6 +294,53 @@ public sealed class HttpIntegrationTests
     }
 
     [Fact]
+    public async Task Report_CSV_and_JSON_use_the_same_date_and_service_filters()
+    {
+        await using var app = new ClinicWebApplication();
+        using var admin = await app.AuthorizedAsync("b241200034@sakarya.edu.tr", "sau");
+        var appointment = (await GetArray(admin, "/api/appointments")).First(a => a.GetProperty("status").GetString() == "Completed");
+        var serviceId = appointment.GetProperty("serviceId").GetInt32();
+        var date = appointment.GetProperty("startsAt").GetString()![..10];
+        var query = $"?from={date}&to={date}&serviceId={serviceId}";
+        var row = Assert.Single(await GetArray(admin, "/api/reports" + query));
+        var export = await admin.GetAsync("/api/reports/export" + query);
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.Equal("text/csv", export.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("utf-8", export.Content.Headers.ContentType?.CharSet);
+        Assert.Equal("attachment", export.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Contains("patirota-hizmet-raporu.csv", export.Content.Headers.ContentDisposition?.ToString());
+        Assert.True(export.Headers.CacheControl?.NoStore);
+        var bytes = await export.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes.Take(3));
+        using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(new MemoryStream(bytes), Encoding.UTF8)
+        { TextFieldType = Microsoft.VisualBasic.FileIO.FieldType.Delimited, HasFieldsEnclosedInQuotes = true };
+        parser.SetDelimiters(";");
+        Assert.Equal(new[] { "Hizmet", "Toplam randevu", "Tamamlanan", "Gelir (TRY)" }, parser.ReadFields());
+        Assert.Equal(new[] { row.GetProperty("serviceName").GetString(), row.GetProperty("appointmentCount").ToString(),
+            row.GetProperty("completedCount").ToString(), row.GetProperty("revenue").GetDecimal().ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) }, parser.ReadFields());
+        Assert.True(parser.EndOfData);
+    }
+
+    [Fact]
+    public async Task Report_export_requires_admin_and_rejects_invalid_filters()
+    {
+        await using var app = new ClinicWebApplication();
+        using var anonymous = app.Browser();
+        using var owner = await app.AuthorizedAsync();
+        using var vet = await app.AuthorizedAsync("selin@patirota.test");
+        using var admin = await app.AuthorizedAsync("b241200034@sakarya.edu.tr", "sau");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/reports/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/reports/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await vet.GetAsync("/api/reports/export")).StatusCode);
+        foreach (var route in new[] { "/api/reports", "/api/reports/export" })
+        {
+            foreach (var query in new[] { "?serviceId=0", "?serviceId=-1", "?serviceId=invalid", "?from=not-a-date", "?from=2030-02-01&to=2030-01-01" })
+                Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(route + query)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(route + "?serviceId=999999")).StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Cookie_authenticated_writes_need_antiforgery_and_cookie_alone_cannot_authorize_MCP()
     {
         await using var app = new ClinicWebApplication();

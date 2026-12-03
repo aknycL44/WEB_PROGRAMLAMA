@@ -1,6 +1,12 @@
-@{ ViewData["Title"] = "Klinik raporları"; }
+@{ ViewData["Title"] = "Klinik raporları"; var services = (List<ServiceDto>)ViewBag.Services; }
 <div class="page-heading"><div><h1>Kliniğinize genel bakış</h1><p>Hizmet bazında randevular, tamamlanan ziyaretler ve gelir.</p></div></div>
-<form class="filter-bar" id="report-filter"><div class="field"><label for="report-from">Başlangıç tarihi</label><input type="date" id="report-from" name="from" class="form-control" /></div><div class="field"><label for="report-to">Bitiş tarihi</label><input type="date" id="report-to" name="to" class="form-control" /></div><button type="submit" class="btn btn-primary">Raporu getir</button><button type="reset" class="btn btn-light">Tüm zamanlar</button></form>
+<form class="filter-bar" id="report-filter">
+    <div class="field"><label for="report-from">Başlangıç tarihi</label><input type="date" id="report-from" name="from" class="form-control" /></div>
+    <div class="field"><label for="report-to">Bitiş tarihi</label><input type="date" id="report-to" name="to" class="form-control" /></div>
+    <div class="field report-service"><label for="report-service">Hizmet</label><select id="report-service" name="serviceId" class="form-select"><option value="">Tüm hizmetler</option>@foreach (var service in services) { <option value="@service.Id">@service.Name</option> }</select></div>
+    <button type="submit" class="btn btn-primary">Raporu getir</button><button type="reset" class="btn btn-light">Tüm zamanlar</button><button type="button" class="btn btn-light" id="report-export" disabled>CSV indir</button>
+</form>
+<p class="field-hint mb-3" id="report-export-note" role="status" aria-live="polite">Rapor yüklendiğinde CSV dosyasını indirebilirsiniz.</p>
 <div class="notice notice-error" id="report-error" role="alert" hidden></div>
 <div class="report-metrics"><div class="stat-card"><span class="stat-label">Toplam randevu</span><div class="stat-number" id="report-count">—</div><span class="stat-note">Seçilen tarih aralığında</span></div><div class="stat-card"><span class="stat-label">Tamamlanan muayene</span><div class="stat-number" id="report-completed">—</div><span class="stat-note">Kaydedilen ziyaretler</span></div><div class="stat-card"><span class="stat-label">Toplam gelir</span><div class="stat-number" id="report-revenue">—</div><span class="stat-note">Tamamlanan randevu ücretleri</span></div></div>
 <section class="table-panel" aria-busy="false" id="report-panel"><div class="panel-heading"><h2>Hizmet dağılımı</h2></div><p class="loading-text" id="report-loading" role="status">Rapor yükleniyor…</p><div class="table-responsive"><table class="table"><thead><tr><th>Hizmet</th><th>Randevu</th><th>Tamamlanan</th><th>Gelir</th></tr></thead><tbody id="report-rows"></tbody></table></div></section>

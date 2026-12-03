@@ -75,7 +75,12 @@ public sealed class ApiController(ClinicService service) : ControllerBase
         int? vetId, [Range(1, int.MaxValue)] int? petId, [Range(1, int.MaxValue)] int? excludeAppointmentId)
         => Ok(await service.GetSlotsAsync(serviceId, date, vetId, petId, excludeAppointmentId));
     [HttpGet("reports"), Authorize(Roles = AppRoles.Admin)]
-    public async Task<IActionResult> Reports(DateOnly? from, DateOnly? to) => Ok(await service.GetReportAsync(from, to));
+    public async Task<IActionResult> Reports(DateOnly? from, DateOnly? to, [Range(1, int.MaxValue)] int? serviceId)
+        => Ok(await service.GetReportAsync(from, to, serviceId));
+    [HttpGet("reports/export"), Authorize(Roles = AppRoles.Admin)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ExportReport(DateOnly? from, DateOnly? to, [Range(1, int.MaxValue)] int? serviceId)
+        => File(ReportCsvExporter.Export(await service.GetReportAsync(from, to, serviceId)), "text/csv; charset=utf-8", "patirota-hizmet-raporu.csv");
     [HttpGet("clinic")]
     public async Task<IActionResult> Clinic() => Ok(await service.GetClinicAsync());
     [HttpPut("clinic"), Authorize(Roles = AppRoles.Admin)]

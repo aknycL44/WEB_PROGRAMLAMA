@@ -500,17 +500,25 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         });
     }
 
-    public async Task<List<ReportRowDto>> GetReportAsync(DateOnly? from = null, DateOnly? to = null)
+    public async Task<List<ReportRowDto>> GetReportAsync(DateOnly? from = null, DateOnly? to = null, int? serviceId = null)
     {
         Admin();
         if (from.HasValue && to.HasValue && from > to) throw Error(400, "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+        if (serviceId <= 0) throw Error(400, "Geçerli bir hizmet seçin.");
+        var serviceQuery = db.Services.AsNoTracking();
+        if (serviceId.HasValue)
+        {
+            serviceQuery = serviceQuery.Where(x => x.Id == serviceId);
+            if (!await serviceQuery.AnyAsync()) throw Error(404, "Hizmet bulunamadı.");
+        }
         var query = db.Appointments.AsNoTracking();
+        if (serviceId.HasValue) query = query.Where(x => x.ServiceId == serviceId);
         if (from.HasValue) { var start = from.Value.ToDateTime(TimeOnly.MinValue); query = query.Where(x => x.StartsAt >= start); }
         if (to.HasValue) { var end = to.Value.ToDateTime(TimeOnly.MaxValue); query = query.Where(x => x.StartsAt <= end); }
         // SQLite cannot aggregate decimal natively. Group counts in SQL, sum selected snapshots in decimal in .NET.
         var groups = await query.GroupBy(x => new { x.ServiceId, x.Service.Name }).Select(g => new { g.Key.ServiceId, g.Key.Name, Count = g.Count(), Completed = g.Count(x => x.Status == AppointmentStatus.Completed) }).ToListAsync();
         var paid = await query.Where(x => x.Status == AppointmentStatus.Completed).Select(x => new { x.ServiceId, x.Fee }).ToListAsync();
-        var services = await db.Services.AsNoTracking().OrderBy(x => x.Name).Select(x => new { x.Id, x.Name }).ToListAsync();
+        var services = await serviceQuery.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new { x.Id, x.Name }).ToListAsync();
         return services.Select(s => { var g = groups.FirstOrDefault(x => x.ServiceId == s.Id); return new ReportRowDto(s.Id, s.Name, g?.Count ?? 0, g?.Completed ?? 0, paid.Where(x => x.ServiceId == s.Id).Sum(x => x.Fee)); }).ToList();
     }
 

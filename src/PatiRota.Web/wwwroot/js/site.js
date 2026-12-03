@@ -164,20 +164,43 @@
         const error = document.getElementById("report-error");
         const loading = document.getElementById("report-loading");
         const tbody = document.getElementById("report-rows");
+        const exportButton = document.getElementById("report-export");
+        const exportNote = document.getElementById("report-export-note");
         let request;
-        async function loadReport() {
-            request?.abort(); request = new AbortController();
-            const currentRequest = request;
-            const from = reportForm.elements.from.value, to = reportForm.elements.to.value;
-            error.hidden = true;
-            if (from && to && from > to) { error.textContent = "Başlangıç tarihi bitiş tarihinden sonra olamaz."; error.hidden = false; return; }
-            panel.setAttribute("aria-busy", "true"); loading.hidden = false; tbody.replaceChildren();
+        let exportUrl;
+
+        function clearReport() {
+            tbody.replaceChildren();
             ["report-count", "report-completed", "report-revenue"].forEach(id => document.getElementById(id).textContent = "—");
+        }
+        function invalidateReport(message) {
+            request?.abort();
+            request = null;
+            exportUrl = null;
+            exportButton.disabled = true;
+            panel.setAttribute("aria-busy", "false");
+            loading.hidden = true;
+            error.hidden = true;
+            clearReport();
+            exportNote.textContent = message;
+        }
+        async function loadReport() {
+            invalidateReport("Rapor hazırlanıyor…");
+            const from = reportForm.elements.from.value, to = reportForm.elements.to.value, serviceId = reportForm.elements.serviceId.value;
+            if (from && to && from > to) {
+                error.textContent = "Başlangıç tarihi bitiş tarihinden sonra olamaz."; error.hidden = false;
+                exportNote.textContent = "Rapor için geçerli bir tarih aralığı seçin.";
+                return;
+            }
+            request = new AbortController();
+            const currentRequest = request;
+            panel.setAttribute("aria-busy", "true"); loading.hidden = false;
             try {
                 const params = new URLSearchParams();
                 if (from) params.set("from", from);
                 if (to) params.set("to", to);
-                const rows = await getJson(`/api/reports?${params}`, request.signal);
+                if (serviceId) params.set("serviceId", serviceId);
+                const rows = await getJson(`/api/reports?${params}`, currentRequest.signal);
                 if (currentRequest !== request) return;
                 const max = Math.max(1, ...rows.map(row => row.appointmentCount));
                 let count = 0, completed = 0, revenue = 0;
@@ -195,14 +218,27 @@
                 document.getElementById("report-completed").textContent = completed;
                 document.getElementById("report-revenue").textContent = money(revenue);
                 if (!rows.length) { const row = document.createElement("tr"); const cell = document.createElement("td"); cell.colSpan = 4; cell.className = "empty-inline"; cell.textContent = "Bu aralıkta raporlanacak hizmet bulunmuyor."; row.append(cell); tbody.append(row); }
+                exportUrl = `/api/reports/export?${params}`;
+                exportButton.disabled = false;
+                exportNote.textContent = "CSV dosyası ekrandaki raporun tarih ve hizmet filtreleriyle indirilir.";
             } catch (exception) {
-                if (exception.name !== "AbortError") { error.textContent = exception.message; error.hidden = false; }
+                if (currentRequest === request && exception.name !== "AbortError") {
+                    clearReport(); error.textContent = exception.message; error.hidden = false;
+                    exportNote.textContent = "CSV indirmek için raporu yeniden yükleyin.";
+                }
             } finally {
                 if (currentRequest === request) { panel.setAttribute("aria-busy", "false"); loading.hidden = true; }
             }
         }
+        const filtersChanged = () => invalidateReport("Filtreler değişti. Güncel sonuçlar için Raporu getir düğmesine basın.");
+        reportForm.addEventListener("input", filtersChanged);
+        reportForm.addEventListener("change", filtersChanged);
         reportForm.addEventListener("submit", event => { event.preventDefault(); loadReport(); });
-        reportForm.addEventListener("reset", () => setTimeout(loadReport, 0));
+        reportForm.addEventListener("reset", () => {
+            invalidateReport("Tüm zamanların raporu hazırlanıyor…");
+            setTimeout(loadReport, 0);
+        });
+        exportButton.addEventListener("click", () => { if (!exportButton.disabled && exportUrl) window.location.assign(exportUrl); });
         loadReport();
     }
 })();

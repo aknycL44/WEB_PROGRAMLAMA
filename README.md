@@ -90,6 +90,8 @@ tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
   VaccinationCalendarTests.cs  Aşı dönemleri, tarih sınırları ve pano sayaçları
+  ReportFilterTests.cs  Hizmet/tarih filtreleri ve kayıtlı ücretlerden gelir hesabı
+  ReportCsvExporterTests.cs  CSV hücreleri, Türkçe biçim ve formül benzeri metinler
   HttpIntegrationTests.cs  Gerçek HTTP hattında Identity, REST, CSRF ve MCP testleri
 README.md           Proje raporu
 teslim.txt          SABİS'e yüklenecek üç satırlık dosya
@@ -214,7 +216,8 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | PUT | `/api/appointments/{id}` | Randevuyu yeniden planlama |
 | DELETE | `/api/appointments/{id}` | İzin verilen randevu kaydını silme |
 | PATCH | `/api/appointments/{id}/status` | `{ "status": "Approved", "note": null }`; onay, red, iptal veya tamamlama |
-| GET | `/api/reports?from=2030-01-01&to=2030-01-31` | Admin için hizmet bazında adet ve tamamlanmış işlerden ciro |
+| GET | `/api/reports?from=2030-01-01&to=2030-01-31&serviceId=1` | Admin için tarih ve hizmet filtreli adet/ciro raporu; filtreler isteğe bağlı |
+| GET | `/api/reports/export?from=2030-01-01&to=2030-01-31&serviceId=1` | Aynı filtrelerle Admin'e CSV dosyası indirir |
 | GET / PUT | `/api/clinic` | Klinik bilgisi okuma ve Admin ayar güncellemesi |
 
 Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Randevu listesi `status` ve `date`, aşı listesi `petId`, `petName` ve `period` ile filtrelenebilir. Birden fazla aşı filtresi birlikte kullanıldığında hepsi uygulanır. Örnek randevu tarihlerini kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
@@ -222,6 +225,12 @@ Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE
 Aşı takvimindeki `period` değerleri: `All` tüm kayıtlar (varsayılan), `Upcoming` sonraki doz tarihi bugün ile bugünden 30 gün sonrası arasında olanlar (iki sınır dahil), `Overdue` sonraki doz tarihi bugünden önce olanlar, `Unscheduled` sonraki doz tarihi girilmemiş olanlar. Gün sınırı **Europe/Istanbul** saatine göredir. Yaklaşan ve tarihi geçmiş kayıtlar sonraki doz tarihine göre eskiden yeniye sıralanır; diğer listeler uygulama tarihine göre yeniden eskiye sıralanır. Geçersiz dönem `400`, erişim yetkisi olmayan hayvan kimliği `404` döndürür.
 
 Panodaki “Önümüzdeki 30 gün” sayısı yalnızca `Upcoming` kayıtlarını içerir. Tarihi geçmiş kayıtlar ayrı sayaç ve listeyle gösterilir; ilgili bağlantılar filtrelenmiş aşı takvimini açar. Bu sınıflandırma kaydedilmiş sonraki doz tarihine dayanır; aşı planı veteriner hekim tarafından değerlendirilir.
+
+Raporlarda başlangıç ve bitiş günleri dahildir. `serviceId` verilirse yalnızca o hizmetin satırı döner; geçmişi korumak için pasif hizmetler de seçilebilir. Seçilen aralıkta randevusu olmayan hizmet sıfır değerlerle gösterilir. Randevu sayısı tüm durumları, gelir ise yalnızca tamamlanmış randevularda saklanan ücretleri içerir. Güncel hizmet fiyatının değiştirilmesi geçmiş gelir hesabını değiştirmez. Geçersiz filtre `400`, bulunamayan hizmet `404` döndürür; JSON ve CSV uçları yalnızca Admin'e açıktır.
+
+Rapor ekranındaki **CSV indir** düğmesi başarılı rapor yüklemesinden sonra açılır. Filtre değişikliği, yükleme veya hata sırasında kapanır; tekrar **Raporu getir** seçildiğinde yeni sonuçlarla kullanılabilir. İndirme, en son yüklenen raporun tarih ve hizmet filtrelerini gönderir. Sunucu indirme sırasında güncel veriyi aynı servis üzerinden yeniden sorgular. **Tüm zamanlar**, tarih ve hizmet filtrelerini birlikte temizler.
+
+CSV dosyası `patirota-hizmet-raporu.csv` adıyla, UTF-8 BOM, noktalı virgül ayırıcı ve virgüllü iki basamaklı tutar biçimiyle üretilir. Sütunlar hizmet adı, toplam randevu, tamamlanan randevu ve gelir (TRY) şeklindedir. Tırnaklar ve satır sonları CSV hücreleri içinde korunur. Excel'de formül olarak yorumlanabilecek hizmet adlarına, tırnaklanmış hücrenin içinde sekme öneki eklenir; veritabanındaki ad değiştirilmez. Bu, Excel'e yönelik bir önlemdir; tüm elektronik tablo uygulamalarında aynı yorumlama davranışı garanti edilmez. [OWASP CSV Injection açıklaması](https://community.owasp.org/attacks/CSV_Injection).
 
 Randevu düzenlerken `/api/slots` sorgusuna `excludeAppointmentId` eklenebilir. Bu kimlik yalnızca kullanıcının düzenlemeye yetkili olduğu, gelecekteki bekleyen/onaylı bir kaydı gösterebilir. `petId` verilmezse bu kaydın hayvanı kullanılır. Yeni bir randevu oluştururken bu parametre gönderilmez; kayıt anındaki çakışma denetimi her durumda yeniden çalışır.
 
@@ -319,9 +328,11 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-2 Aralık 2026 tarihindeki son test sonucu **53/53 başarılı**: 42 servis/veritabanı testi ve 11 HTTP/MCP entegrasyon testi.
+2 Aralık 2026 tarihindeki son test sonucu **75/75 başarılı**: 49 servis/veritabanı testi, 13 CSV biçim testi ve 13 HTTP/MCP entegrasyon testi.
 
 Aynı gün Chrome'da dört aşı dönemi, filtrelerin korunması ve temizlenmesi, boş sonuç mesajı ve panodaki ayrı sayaçlar kontrol edildi. 390 piksel mobil görünümde sayfa taşması ve JavaScript hatası görülmedi. Görünüm kontrolünde eklenen geçici aşı kayıtları işlem sonunda silindi.
+
+Rapor ekranı da Chrome'da kontrol edildi: gerçek CSV indirme, dosyanın ekranla aynı filtreleri kullanması, filtre değişince indirmenin kapanması, geçersiz tarih, sunucu hatası, eski isteğin geç dönmesi ve filtreleri temizleme senaryoları başarılı oldu. 390 piksel mobil rapor görünümünde sayfa taşması ve JavaScript hatası görülmedi.
 
 30 Kasım 2026 tarihinde Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. Aynı tarihte MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
 
@@ -339,6 +350,8 @@ Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte Owner
 Saat sorgusu testleri, başka hekimdeki hayvan çakışmalarını, bitişik saatlerin serbest kalmasını, düzenlenen kaydın kendi saatini engellememesini ve başka bir hayvana geçişi kapsar. Başka kullanıcıya ait veya bulunmayan kimlikler, geçmiş/sonlanmış randevular ve veterinerin yeniden planlama yetkisi de sınanır. REST ve MCP üzerinden hayvan filtresinin aynı sonucu üretmesi doğrulanır.
 
 Aşı takvimi testleri dün, bugün, 30 ve 31 gün sonrası ile tarihi planlanmamış kayıtları ayırır. İstanbul'da gece yarısı değişimi, hayvan adı/kimliği ile dönem filtrelerinin birlikte çalışması, üye/veteriner/Admin veri erişimi ve panodaki ayrı sayaçlar sınanır. REST ile MCP'nin aynı kayıtları döndürmesi, geçersiz dönemlerin reddedilmesi ve eski tek argümanlı MCP çağrısının korunması da HTTP testleriyle doğrulanır.
+
+Rapor testleri tarih sınırları ile hizmet filtresinin kesişimini, pasif hizmetlerin geçmişini, sıfır sonuçları ve yalnızca tamamlanmış kayıtlardaki ücretlerin ondalık hassasiyetini koruyarak toplanmasını sınar. CSV bağımsız bir ayrıştırıcıyla okunur; Türkçe karakterler, tırnak, ayırıcı, satır sonu ve formül benzeri hizmet adları kontrol edilir. HTTP testleri JSON/CSV sonuç eşleşmesini, dosya başlıklarını, önbelleğe almama ayarını ve yönetici yetkisini doğrular.
 
 ## Ekran görüntüleri
 
@@ -368,13 +381,17 @@ Kayıt düzenlenirken kendi saati müsaitlik listesinden çıkarılmaz. Hayvanı
 
 ### Yönetici raporları
 
-![Hizmet bazında randevu ve gelir raporu](docs/screenshots/raporlar.png)
+Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indirilebilir.
+
+![Hizmet filtresi ve CSV indirme düğmesi bulunan yönetici raporu](docs/screenshots/rapor-csv.png)
 
 ### Mobil görünüm
 
 <img src="docs/screenshots/mobil.png" alt="PatiRota mobil pano" width="390" />
 
 <img src="docs/screenshots/asi-takvimi-mobil.png" alt="Aşı takviminin mobil dönem filtresi" width="390" />
+
+<img src="docs/screenshots/rapor-mobil.png" alt="Mobil hizmet filtresi ve CSV indirme görünümü" width="390" />
 
 ### MCP istemcisinden gerçek araç çağrısı
 
