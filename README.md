@@ -65,6 +65,10 @@ Hayvanın sağlık profilindeki **Sağlık özetini aç** bağlantısı, hasta b
 
 Sağlık profili, yazdırma görünümü, REST API ve `saglik_ozeti` MCP aracı aynı `GetPetHealthAsync` servisini kullanır. Üye kendi hayvanlarını, Admin tüm hastaları görebilir. Veteriner yalnız ilişkili hastalara erişir ve o hastanın yalnızca kendi randevu/muayene notlarını görür. Bu nedenle özet, kullanıcının erişim yetkisi kapsamındaki kayıtları içerir.
 
+Randevu listesinde durum, gün, hayvan, hizmet ve hekim filtreleri birlikte kullanılabilir. Sonuçlar sunucuda sayfalara ayrılır; önceki/sonraki sayfa bağlantıları filtreleri ve sayfa boyutunu korur. **Filtrele** ilk sayfadan başlar, **Temizle** varsayılan listeyi açar. Ekranda toplam kayıt sayısı ve gösterilen kayıt aralığı yer alır; eşleşme olmadığında boş sonuç mesajı gösterilir.
+
+Filtre seçenekleri kullanıcının görebildiği randevu geçmişinden oluşturulur: üye kendi hayvanlarının, veteriner kendi randevularının, Admin tüm randevuların seçeneklerini görür. Pasif hizmet ve hekimlerle yapılmış eski randevular da filtrelenebilir. Veteriner, kendi iptal/reddedilmiş randevusunu geçmişte bulabilir; bu kayıt tek başına hastanın sağlık profiline veya aşılarına erişim sağlamaz.
+
 ### Randevu kuralları
 
 - Yeni talep `Pending` (**Bekliyor**) durumundadır. İlgili veteriner veya Admin onaylayabilir ya da reddedebilir.
@@ -93,6 +97,7 @@ src/PatiRota.Web/
 tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
+  AppointmentSearchTests.cs  Randevu filtreleri, sayfalama ve yetkili tarihçe seçenekleri
   VaccinationCalendarTests.cs  Aşı dönemleri, tarih sınırları ve pano sayaçları
   PetHealthTests.cs  Sağlık özeti, hekim notlarının ayrılması ve salt okunur erişim
   ReportFilterTests.cs  Hizmet/tarih filtreleri ve kayıtlı ücretlerden gelir hesabı
@@ -216,7 +221,8 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | POST / PUT / DELETE | `/api/pets`, `/api/pets/{id}` | Hayvan oluşturma, güncelleme ve silme |
 | GET | `/api/vaccinations?petId=1&period=Upcoming` | Hayvanın aşı kayıtları; hayvan ve sonraki doz dönemi filtreleri isteğe bağlı |
 | GET / POST / PUT / DELETE | `/api/vaccinations`, `/api/vaccinations/{id}` | Yetki denetimli aşı CRUD; yazma Admin veya ilgili veteriner |
-| GET | `/api/appointments` | Kullanıcıya göre filtrelenen randevular |
+| GET | `/api/appointments` | Kullanıcıya göre filtrelenen randevular; mevcut dizi yanıtı korunur |
+| GET | `/api/appointments/search` | Birlikte çalışan durum/gün/hayvan/hizmet/hekim filtreleri ve sayfalı DTO |
 | GET | `/api/appointments/{id}` | Yetki denetimli tek randevu |
 | POST | `/api/appointments` | Randevu oluşturma |
 | PUT | `/api/appointments/{id}` | Randevuyu yeniden planlama |
@@ -226,7 +232,13 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET | `/api/reports/export?from=2030-01-01&to=2030-01-31&serviceId=1` | Aynı filtrelerle Admin'e CSV dosyası indirir |
 | GET / PUT | `/api/clinic` | Klinik bilgisi okuma ve Admin ayar güncellemesi |
 
-Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Randevu listesi `status` ve `date`, aşı listesi `petId`, `petName` ve `period` ile filtrelenebilir. Birden fazla aşı filtresi birlikte kullanıldığında hepsi uygulanır. Örnek randevu tarihlerini kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
+Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Eski `/api/appointments` listesi `status` ve `date` ile filtrelenir ve sayfalama olmadan `AppointmentDto[]` döndürmeye devam eder. Aşı listesi `petId`, `petName` ve `period` ile filtrelenebilir. Birden fazla aşı filtresi birlikte kullanıldığında hepsi uygulanır. Örnek randevu oluşturma tarihlerini kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
+
+Yeni `/api/appointments/search` sorgusu isteğe bağlı `status`, `date` (`YYYY-MM-DD`), `petId`, `serviceId` ve `vetId` filtrelerinin kesişimini alır. Durum değerleri `Pending`, `Approved`, `Rejected`, `Completed` ve `Cancelled` şeklindedir; günün başlangıç/bitiş sınırları İstanbul yerel saatiyle dahildir. `page` varsayılanı **1** ve en küçük değeri **1**, `pageSize` varsayılanı **10** ve izin verilen aralığı **1–50**'dir. Ekranda 10/20/50 seçenekleri sunulur; URL'deki geçerli farklı bir boyut da korunur.
+
+Yanıt `items`, `page`, `pageSize`, `totalCount` ve `totalPages` alanlarını içerir. Yetki ve tüm filtreler uygulandıktan sonra toplam kayıt sayısı hesaplanır; kayıtlar başlangıç zamanı azalan, eşitlikte kimlik azalan sırayla veritabanında `Skip`/`Take` ile sayfalanır. Son sayfayı aşan istek son geçerli sayfaya indirilir. Boş sonuç `200` ile `items: []`, `page: 1`, `totalCount: 0`, `totalPages: 0` döndürür. Toplamlar da yalnızca kullanıcının erişebildiği randevuları kapsar.
+
+Geçersiz tarih/durum, pozitif olmayan kimlik/sayfa veya sınır dışı sayfa boyutu MVC ve API'de `400` döndürür. Bulunamayan veya erişim dışı hayvan filtresi `404` döndürür; veterinerin kendi iptal/reddedilmiş randevusundaki hayvanı filtrelemesine izin verilir. Pozitif fakat eşleşmeyen hizmet/hekim kimliği boş sonuç verir. MVC randevu listesi ve yeni arama API'si aynı servis sorgusunu kullanır; yanıtları `no-store` ile önbelleğe alınmaz.
 
 Aşı takvimindeki `period` değerleri: `All` tüm kayıtlar (varsayılan), `Upcoming` sonraki doz tarihi bugün ile bugünden 30 gün sonrası arasında olanlar (iki sınır dahil), `Overdue` sonraki doz tarihi bugünden önce olanlar, `Unscheduled` sonraki doz tarihi girilmemiş olanlar. Gün sınırı **Europe/Istanbul** saatine göredir. Yaklaşan ve tarihi geçmiş kayıtlar sonraki doz tarihine göre eskiden yeniye sıralanır; diğer listeler uygulama tarihine göre yeniden eskiye sıralanır. Geçersiz dönem `400`, erişim yetkisi olmayan hayvan kimliği `404` döndürür.
 
@@ -288,6 +300,42 @@ Başarılı yanıt `201 Created` ve kayda işaret eden `Location` başlığı i�
 
 Çakışmada başarılı kayıt yanıtı yerine `409 Conflict` ve açıklayıcı Problem Details döner. Bekleyen ve onaylı randevular çakışma hesabına dahildir.
 
+Sayfalı arama örneği (kimlikler ve kayıtlar gösterim amaçlıdır):
+
+```http
+GET /api/appointments/search?status=Pending&date=2030-01-08&petId=1&serviceId=1&vetId=1&page=1&pageSize=10 HTTP/1.1
+Authorization: Bearer <accessToken>
+```
+
+`200 OK` yanıtı, kayıtları aynı `AppointmentDto` biçimiyle `items` içinde döndürür:
+
+```json
+{
+  "items": [
+    {
+      "id": 12,
+      "petId": 1,
+      "petName": "Pamuk",
+      "ownerName": "Deniz Yılmaz",
+      "serviceId": 1,
+      "serviceName": "Genel muayene",
+      "vetId": 1,
+      "vetName": "Selin Arslan",
+      "startsAt": "2030-01-08T10:00:00",
+      "endsAt": "2030-01-08T10:30:00",
+      "durationMinutes": 30,
+      "fee": 850,
+      "status": "Pending",
+      "examNote": null
+    }
+  ],
+  "page": 1,
+  "pageSize": 10,
+  "totalCount": 1,
+  "totalPages": 1
+}
+```
+
 Tarayıcıda oturum çereziyle yapılan yazma çağrıları antiforgery doğrulamasından geçer. Haricî istemciler `Authorization: Bearer ...` kullanır. MCP yalnızca Bearer kimliğini kabul eder; web oturum çerezi MCP çağrısını yetkilendirmez.
 
 ## MCP sunucusu ve yapay zekâ entegrasyonu
@@ -339,7 +387,9 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-3 Aralık 2026 tarihindeki son test sonucu **84/84 başarılı**: 56 servis/veritabanı testi, 13 CSV biçim testi ve 15 HTTP/MCP entegrasyon testi.
+4 Aralık 2026 tarihindeki son test sonucu **97/97 başarılı**: 66 servis/veritabanı testi, 13 CSV biçim testi ve 18 HTTP/MCP entegrasyon testi.
+
+5 Aralık 2026 tarihinde randevu arama ekranı Chrome'da doğrulandı: tüm filtrelerin birlikte çalışması, önceki/sonraki bağlantılarında filtrelerin ve özel `pageSize=2` değerinin korunması, filtre değişince ilk sayfaya dönülmesi, temizleme, boş sonuç ve çok büyük sayfa numarasının (`int.MaxValue`) son sayfaya indirilmesi başarılı oldu. 390 piksel mobil görünümde sayfa yatay taşması ve JavaScript hatası görülmedi. Kontrol için oluşturulan üç geçici randevu işlem sonunda API üzerinden `204` yanıtıyla silindi.
 
 2 Aralık 2026 tarihinde Chrome'da dört aşı dönemi, filtrelerin korunması ve temizlenmesi, boş sonuç mesajı ve panodaki ayrı sayaçlar kontrol edildi. 390 piksel mobil görünümde sayfa taşması ve JavaScript hatası görülmedi. Görünüm kontrolünde eklenen geçici aşı kayıtları işlem sonunda silindi.
 
@@ -361,6 +411,8 @@ Servis entegrasyon testleri geçici, gerçek SQLite dosyaları oluşturur ve İs
 Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte OwnerId, aşı yazma yetkisi, hizmetin tam süresinin çakışma hesabına katılması, aynı hayvanın iki hekimle çakışması, eşzamanlı rezervasyon, hizmet süre/ücret kopyası, klinik/hekimin müsaitliği, onay yetkisi, yeniden planlama, tamamlamanın ön koşulları ve ilişkili sağlık geçmişinin korunması. HTTP entegrasyon testleri ayrıca gerçek Identity belirteci, API durum kodları, DTO biçimi, çerezli istekte CSRF engeli, MCP araç keşfi ve MCP üzerinden randevu yazma/çakışma denetimini kapsar.
 
 Saat sorgusu testleri, başka hekimdeki hayvan çakışmalarını, bitişik saatlerin serbest kalmasını, düzenlenen kaydın kendi saatini engellememesini ve başka bir hayvana geçişi kapsar. Başka kullanıcıya ait veya bulunmayan kimlikler, geçmiş/sonlanmış randevular ve veterinerin yeniden planlama yetkisi de sınanır. REST ve MCP üzerinden hayvan filtresinin aynı sonucu üretmesi doğrulanır.
+
+`AppointmentSearchTests.cs` filtrelerin kesişimini, günün iki sınırını, aynı saatteki kayıtların kimliğe göre tutarlı sıralanmasını, sayfalarda tekrar olmamasını ve toplamların üye/veteriner/Admin yetkisine göre hesaplanmasını sınar. Geçersiz sorgular, boş sonuçlar, çok büyük sayfa numarası, başka kullanıcıya ait/bulunamayan hayvanlar ve eski dizi yanıtıyla kayıt eşliği kontrol edilir. Pasif hizmet/hekim seçenekleri ve veterinerin iptal/red tarihçesini görmesinin sağlık erişimini genişletmemesi de kapsanır. `HttpIntegrationTests.cs` arama DTO'sunu, eski API uyumunu, MVC/API sorgu doğrulamasını ve bu tarihçe yetkilerini gerçek HTTP istekleriyle doğrular.
 
 Aşı takvimi testleri dün, bugün, 30 ve 31 gün sonrası ile tarihi planlanmamış kayıtları ayırır. İstanbul'da gece yarısı değişimi, hayvan adı/kimliği ile dönem filtrelerinin birlikte çalışması, üye/veteriner/Admin veri erişimi ve panodaki ayrı sayaçlar sınanır. REST ile MCP'nin aynı kayıtları döndürmesi, geçersiz dönemlerin reddedilmesi ve eski tek argümanlı MCP çağrısının korunması da HTTP testleriyle doğrulanır.
 
@@ -394,6 +446,12 @@ Hayvan ve sonraki doz dönemi birlikte filtrelenebilir; seçili filtreler sonuç
 
 ![Randevu formu ve müsait saatler](docs/screenshots/randevu.png)
 
+### Randevu arama ve sayfalama
+
+Durum, gün, hayvan, hizmet ve hekim filtreleri birlikte uygulanır; sonuç toplamı ve sayfa bağlantıları seçili filtreleri korur. Görseller 5 Aralık 2026 tarihindeki tarayıcı kontrolünde yenilenmiştir.
+
+![Birlikte kullanılan filtreler ve sayfa bağlantılarıyla randevu arama ekranı](docs/screenshots/randevu-arama.png)
+
 ### Mevcut saati koruyarak randevu düzenleme
 
 Kayıt düzenlenirken kendi saati müsaitlik listesinden çıkarılmaz. Hayvanın ve hekimin diğer randevuları çakışma hesabında kalır.
@@ -415,6 +473,8 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 <img src="docs/screenshots/rapor-mobil.png" alt="Mobil hizmet filtresi ve CSV indirme görünümü" width="390" />
 
 <img src="docs/screenshots/saglik-ozeti-mobil.png" alt="Sağlık özetinin mobil görünümü" width="390" />
+
+<img src="docs/screenshots/randevu-arama-mobil.png" alt="Randevu filtreleri ve sayfalamanın mobil görünümü" width="390" />
 
 ### MCP istemcisinden gerçek araç çağrısı
 

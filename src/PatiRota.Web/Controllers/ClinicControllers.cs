@@ -110,9 +110,14 @@ public sealed class PetsController(ClinicService service) : ClinicMvcController
 
 public sealed class AppointmentsController(ClinicService service) : ClinicMvcController
 {
-    public async Task<IActionResult> Index(AppointmentStatus? status, DateOnly? date)
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Index([FromQuery] AppointmentSearchInput filters)
     {
-        ViewBag.Status = status; ViewBag.Date = date; return View(await service.GetAppointmentsAsync(status, date));
+        if (!ModelState.IsValid) throw new ClinicException(400, "Geçerli randevu filtreleri ve sayfa bilgileri girin.");
+        var page = await service.SearchAppointmentsAsync(filters);
+        ViewBag.Filters = filters;
+        ViewBag.Options = await service.GetAppointmentFiltersAsync();
+        return View(page);
     }
     public async Task<IActionResult> Details(int id) => View(await service.GetAppointmentAsync(id));
     [Authorize(Roles = "Admin,Uye")]

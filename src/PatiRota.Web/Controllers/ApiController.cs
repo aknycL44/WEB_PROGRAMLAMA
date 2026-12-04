@@ -61,6 +61,9 @@ public sealed class ApiController(ClinicService service) : ControllerBase
 
     [HttpGet("appointments")]
     public async Task<IActionResult> Appointments(AppointmentStatus? status, DateOnly? date) => Ok(await service.GetAppointmentsAsync(status, date));
+    [HttpGet("appointments/search"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> SearchAppointments([FromQuery] AppointmentSearchInput input)
+        => Ok(await service.SearchAppointmentsAsync(input));
     [HttpGet("appointments/{id:int}")]
     public async Task<IActionResult> Appointment(int id) => Ok(await service.GetAppointmentAsync(id));
     [HttpPost("appointments")]

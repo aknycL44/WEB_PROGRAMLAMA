@@ -1,5 +1,66 @@
-@model List<AppointmentDto>
-@{ ViewData["Title"] = "Randevular"; var selectedStatus = (AppointmentStatus?)ViewBag.Status; var selectedDate = (DateOnly?)ViewBag.Date; }
+@model AppointmentPageDto
+@{
+    ViewData["Title"] = "Randevular";
+    var filters = (AppointmentSearchInput)ViewBag.Filters;
+    var options = (AppointmentFilterOptionsDto)ViewBag.Options;
+    var pageSizes = new[] { 10, 20, 50, Model.PageSize }.Distinct().Order();
+    var firstRecord = Model.TotalCount == 0 ? 0L : (long)(Model.Page - 1) * Model.PageSize + 1;
+    var lastRecord = Model.TotalCount == 0 ? 0L : firstRecord + Model.Items.Count - 1;
+    string? PageUrl(int page) => Url.Action("Index", new
+    {
+        status = filters.Status, date = filters.Date?.ToString("yyyy-MM-dd"),
+        petId = filters.PetId, serviceId = filters.ServiceId, vetId = filters.VetId,
+        page, pageSize = Model.PageSize
+    });
+}
 <div class="page-heading"><div><h1>Randevular</h1><p>Planlanan ziyaretler ve tamamlanan muayeneler bir arada.</p></div>@if (!User.IsInRole("Veteriner")) { <a asp-action="Create" class="btn btn-primary"><svg class="icon"><use href="#i-plus" /></svg>Randevu oluştur</a> }</div>
-<form class="filter-bar" method="get"><div class="field"><label for="status">Randevu durumu</label><select name="status" id="status" class="form-select"><option value="">Tüm durumlar</option>@foreach (var status in Enum.GetValues<AppointmentStatus>()) { <option value="@status" selected="@(selectedStatus == status)">@Ui.Status(status)</option> }</select></div><div class="field"><label for="date">Tarih</label><input type="date" class="form-control" name="date" id="date" value="@selectedDate?.ToString("yyyy-MM-dd")" /></div><button type="submit" class="btn btn-primary">Filtrele</button><a asp-action="Index" class="btn btn-light">Temizle</a></form>
-<div class="table-panel"><div class="table-responsive"><table class="table"><thead><tr><th>Hasta / Hizmet</th><th>Tarih ve saat</th><th>Hekim</th><th>Ücret</th><th>Durum</th><th><span class="visually-hidden">İşlem</span></th></tr></thead><tbody>@foreach (var a in Model) { <tr><td><strong>@a.PetName</strong><small>@a.ServiceName · @a.DurationMinutes dk</small></td><td>@Ui.Date(a.StartsAt)<small>@a.StartsAt.ToString("HH:mm") – @a.EndsAt.ToString("HH:mm")</small></td><td>@a.VetName</td><td>@Ui.Money(a.Fee)</td><td><partial name="_Status" model="a.Status" /></td><td><a asp-action="Details" asp-route-id="@a.Id" class="btn btn-light btn-sm">İncele</a></td></tr> }</tbody></table></div>@if (!Model.Any()) { <div class="empty-state"><svg class="icon"><use href="#i-calendar" /></svg><h3>Bu görünümde randevu bulunmuyor.</h3><p>Filtreleri değiştirebilir veya yeni bir randevu oluşturabilirsiniz.</p></div> }</div>
+<form class="filter-bar appointment-filters" method="get" asp-action="Index">
+    <div class="field"><label for="status">Randevu durumu</label><select name="status" id="status" class="form-select"><option value="">Tüm durumlar</option>@foreach (var status in Enum.GetValues<AppointmentStatus>()) { <option value="@status" selected="@(filters.Status == status)">@Ui.Status(status)</option> }</select></div>
+    <div class="field"><label for="date">Tarih</label><input type="date" class="form-control" name="date" id="date" value="@filters.Date?.ToString("yyyy-MM-dd")" /></div>
+    <div class="field"><label for="petId">Evcil hayvan</label><select name="petId" id="petId" class="form-select"><option value="">Tüm hayvanlar</option>
+        @foreach (var pet in options.Pets) { <option value="@pet.Id" selected="@(filters.PetId == pet.Id)">@pet.Name</option> }
+        @if (filters.PetId.HasValue && !options.Pets.Any(p => p.Id == filters.PetId)) { <option value="@filters.PetId" selected>Hayvan #@filters.PetId</option> }
+    </select></div>
+    <div class="field"><label for="serviceId">Hizmet</label><select name="serviceId" id="serviceId" class="form-select"><option value="">Tüm hizmetler</option>
+        @foreach (var service in options.Services) { <option value="@service.Id" selected="@(filters.ServiceId == service.Id)">@service.Name</option> }
+        @if (filters.ServiceId.HasValue && !options.Services.Any(s => s.Id == filters.ServiceId)) { <option value="@filters.ServiceId" selected>Hizmet #@filters.ServiceId</option> }
+    </select></div>
+    <div class="field"><label for="vetId">Veteriner hekim</label><select name="vetId" id="vetId" class="form-select"><option value="">Tüm hekimler</option>
+        @foreach (var vet in options.Vets) { <option value="@vet.Id" selected="@(filters.VetId == vet.Id)">@vet.Name</option> }
+        @if (filters.VetId.HasValue && !options.Vets.Any(v => v.Id == filters.VetId)) { <option value="@filters.VetId" selected>Hekim #@filters.VetId</option> }
+    </select></div>
+    <div class="field"><label for="pageSize">Sayfadaki kayıt sayısı</label><select name="pageSize" id="pageSize" class="form-select">@foreach (var size in pageSizes) { <option value="@size" selected="@(Model.PageSize == size)">@size kayıt</option> }</select></div>
+    <div class="appointment-filter-actions"><button type="submit" class="btn btn-primary">Filtrele</button><a asp-action="Index" class="btn btn-light">Temizle</a></div>
+</form>
+<div class="appointment-results-summary">
+    <p>Toplam <strong>@Model.TotalCount</strong> randevu
+        @if (Model.TotalCount > 0) { <span> · @firstRecord–@lastRecord gösteriliyor</span> }
+    </p>
+    @if (Model.TotalPages > 0) { <p>Sayfa <strong>@Model.Page</strong> / @Model.TotalPages</p> }
+</div>
+<div class="table-panel"><div class="table-responsive"><table class="table"><thead><tr><th>Hasta / Hizmet</th><th>Tarih ve saat</th><th>Hekim</th><th>Ücret</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>@foreach (var a in Model.Items) { <tr><td><strong>@a.PetName</strong><small>@a.ServiceName · @a.DurationMinutes dk</small></td><td>@Ui.Date(a.StartsAt)<small>@a.StartsAt.ToString("HH:mm") – @a.EndsAt.ToString("HH:mm")</small></td><td>@a.VetName</td><td>@Ui.Money(a.Fee)</td><td><partial name="_Status" model="a.Status" /></td><td><a asp-action="Details" asp-route-id="@a.Id" class="btn btn-light btn-sm">İncele</a></td></tr> }</tbody></table></div>@if (!Model.Items.Any()) { <div class="empty-state"><svg class="icon"><use href="#i-calendar" /></svg><h3>Bu görünümde randevu bulunmuyor.</h3><p>Filtreleri değiştirebilir veya temizleyerek tüm randevuları görebilirsiniz.</p></div> }</div>
+@if (Model.TotalPages > 1)
+{
+    <nav class="appointment-pagination" aria-label="Randevu sayfaları">
+        @if (Model.Page > 1)
+        {
+            <a href="@PageUrl(1)" class="btn btn-light btn-sm" aria-label="İlk sayfa">İlk</a>
+            <a href="@PageUrl(Model.Page - 1)" class="btn btn-light btn-sm" rel="prev" aria-label="Önceki sayfa">Önceki</a>
+        }
+        else
+        {
+            <span class="btn btn-light btn-sm disabled" aria-disabled="true">İlk</span>
+            <span class="btn btn-light btn-sm disabled" aria-disabled="true">Önceki</span>
+        }
+        @if (Model.Page < Model.TotalPages)
+        {
+            <a href="@PageUrl(Model.Page + 1)" class="btn btn-light btn-sm" rel="next" aria-label="Sonraki sayfa">Sonraki</a>
+            <a href="@PageUrl(Model.TotalPages)" class="btn btn-light btn-sm" aria-label="Son sayfa">Son</a>
+        }
+        else
+        {
+            <span class="btn btn-light btn-sm disabled" aria-disabled="true">Sonraki</span>
+            <span class="btn btn-light btn-sm disabled" aria-disabled="true">Son</span>
+        }
+    </nav>
+}

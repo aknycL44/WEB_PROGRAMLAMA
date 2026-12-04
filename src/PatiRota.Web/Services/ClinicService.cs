@@ -321,7 +321,7 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         });
     }
 
-    public async Task<List<AppointmentDto>> GetAppointmentsAsync(AppointmentStatus? status = null, DateOnly? date = null)
+    private IQueryable<Appointment> FilterAppointments(AppointmentStatus? status, DateOnly? date)
     {
         var query = AppointmentDetails().AsNoTracking();
         if (status.HasValue && !Enum.IsDefined(status.Value)) throw Error(400, "Geçersiz randevu durumu.");
@@ -332,7 +332,47 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
             var end = date.Value.ToDateTime(TimeOnly.MaxValue);
             query = query.Where(x => x.StartsAt >= start && x.StartsAt <= end);
         }
-        return (await query.OrderByDescending(x => x.StartsAt).ToListAsync()).Select(ToDto).ToList();
+        return query;
+    }
+
+    public async Task<List<AppointmentDto>> GetAppointmentsAsync(AppointmentStatus? status = null, DateOnly? date = null)
+        => (await FilterAppointments(status, date).OrderByDescending(x => x.StartsAt).ThenByDescending(x => x.Id).ToListAsync()).Select(ToDto).ToList();
+
+    public async Task<AppointmentPageDto> SearchAppointmentsAsync(AppointmentSearchInput input)
+    {
+        Auth(); Validate(input);
+        if (input.PetId.HasValue
+            && !await VisiblePets().AnyAsync(p => p.Id == input.PetId)
+            && !await VisibleAppointments().AnyAsync(a => a.PetId == input.PetId))
+            throw Error(404, "Evcil hayvan bulunamadı.");
+
+        var query = FilterAppointments(input.Status, input.Date);
+        if (input.PetId.HasValue) query = query.Where(a => a.PetId == input.PetId);
+        if (input.ServiceId.HasValue) query = query.Where(a => a.ServiceId == input.ServiceId);
+        if (input.VetId.HasValue) query = query.Where(a => a.VetId == input.VetId);
+        var total = await query.CountAsync();
+        var totalPages = total / input.PageSize + (total % input.PageSize == 0 ? 0 : 1);
+        // Clamp before multiplying so even int.MaxValue page requests cannot overflow Skip.
+        var page = Math.Min(input.Page, Math.Max(1, totalPages));
+        var appointments = await query.OrderByDescending(a => a.StartsAt).ThenByDescending(a => a.Id)
+            .Skip((page - 1) * input.PageSize).Take(input.PageSize).ToListAsync();
+        return new(appointments.Select(ToDto).ToList(), page, input.PageSize, total, totalPages);
+    }
+
+    public async Task<AppointmentFilterOptionsDto> GetAppointmentFiltersAsync()
+    {
+        // History includes inactive services/vets and the caller's cancelled/rejected appointments.
+        // It must not depend on the narrower catalog or clinical patient visibility rules.
+        var query = VisibleAppointments().AsNoTracking();
+        var pets = await query.Select(a => new { Id = a.PetId, Name = a.Pet.Name }).Distinct()
+            .OrderBy(x => x.Name).ThenBy(x => x.Id).ToListAsync();
+        var services = await query.Select(a => new { Id = a.ServiceId, Name = a.Service.Name }).Distinct()
+            .OrderBy(x => x.Name).ThenBy(x => x.Id).ToListAsync();
+        var vets = await query.Select(a => new { Id = a.VetId, Name = a.Vet.FullName }).Distinct()
+            .OrderBy(x => x.Name).ThenBy(x => x.Id).ToListAsync();
+        return new(pets.Select(x => new FilterOptionDto(x.Id, x.Name)).ToList(),
+            services.Select(x => new FilterOptionDto(x.Id, x.Name)).ToList(),
+            vets.Select(x => new FilterOptionDto(x.Id, x.Name)).ToList());
     }
 
     public async Task<AppointmentDto> GetAppointmentAsync(int id)

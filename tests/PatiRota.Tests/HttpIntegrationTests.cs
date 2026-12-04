@@ -426,6 +426,90 @@ public sealed class HttpIntegrationTests
     }
 
     [Fact]
+    public async Task Appointment_search_pages_only_visible_rows_and_preserves_the_legacy_array()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        using var other = await app.AuthorizedAsync("ece@example.com");
+        var original = await GetArray(owner, "/api/appointments");
+        Assert.True(original.Length > 1);
+        var seen = new List<int>();
+        for (var page = 1; page <= original.Length; page++)
+        {
+            var response = await owner.GetAsync($"/api/appointments/search?page={page}&pageSize=1");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var result = await Json(response);
+            Assert.Equal(original.Length, result.GetProperty("totalCount").GetInt32());
+            Assert.Equal(original.Length, result.GetProperty("totalPages").GetInt32());
+            Assert.Equal(page, result.GetProperty("page").GetInt32());
+            seen.Add(Assert.Single(result.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+        }
+        Assert.Equal(original.Select(a => a.GetProperty("id").GetInt32()), seen);
+        Assert.Equal(seen.Count, seen.Distinct().Count());
+        var chosen = original.First(a => a.GetProperty("status").GetString() == "Completed");
+        var petId = chosen.GetProperty("petId").GetInt32();
+        var date = chosen.GetProperty("startsAt").GetString()![..10];
+        var filters = $"petId={petId}&status=Completed&date={date}&serviceId={chosen.GetProperty("serviceId")}&vetId={chosen.GetProperty("vetId")}&pageSize=1";
+        var filtered = await Json(await owner.GetAsync("/api/appointments/search?" + filters));
+        Assert.Equal(chosen.GetProperty("id").GetInt32(), Assert.Single(filtered.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+        Assert.Equal(1, filtered.GetProperty("totalCount").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/Appointments?" + filters)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync("/api/appointments/search?" + filters)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync("/Appointments?" + filters)).StatusCode);
+        Assert.Equal(original.Length, (await GetArray(owner, "/api/appointments")).Length);
+    }
+
+    [Fact]
+    public async Task Appointment_search_validates_MVC_and_API_queries_and_handles_empty_or_large_pages()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        using var anonymous = app.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/appointments/search")).StatusCode);
+        foreach (var route in new[] { "/api/appointments/search", "/Appointments" })
+            foreach (var query in new[] { "page=0", "page=-1", "page=2147483648", "pageSize=0", "pageSize=51", "status=invalid", "status=999", "date=not-a-date", "petId=0", "serviceId=-1", "vetId=0" })
+                Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync(route + "?" + query)).StatusCode);
+        var empty = await Json(await owner.GetAsync("/api/appointments/search?serviceId=2147483647&page=2147483647"));
+        Assert.Empty(empty.GetProperty("items").EnumerateArray());
+        Assert.Equal(0, empty.GetProperty("totalCount").GetInt32());
+        Assert.Equal(0, empty.GetProperty("totalPages").GetInt32());
+        Assert.Equal(1, empty.GetProperty("page").GetInt32());
+        var all = await GetArray(owner, "/api/appointments");
+        var last = await Json(await owner.GetAsync("/api/appointments/search?page=2147483647&pageSize=1"));
+        Assert.Equal(all.Length, last.GetProperty("page").GetInt32());
+        Assert.Equal(all.Last().GetProperty("id").GetInt32(), Assert.Single(last.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+    }
+
+    [Fact]
+    public async Task Vet_can_filter_cancelled_history_with_inactive_service_without_gaining_health_access()
+    {
+        await using var app = new ClinicWebApplication();
+        using var vet = await app.AuthorizedAsync("selin@patirota.test");
+        int petId, serviceId, appointmentId;
+        const string historicalService = "Pasif geçmiş hizmeti";
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            petId = await db.Pets.Where(p => p.Name == "Luna").Select(p => p.Id).SingleAsync();
+            var vetId = await db.Veterinarians.Where(v => v.User.Email == "selin@patirota.test").Select(v => v.Id).SingleAsync();
+            var service = await db.Services.FirstAsync(s => s.Name == "Cerrahi değerlendirme");
+            service.IsActive = false; service.Name = historicalService; serviceId = service.Id;
+            var start = app.Services.GetRequiredService<ClinicClock>().Today.AddDays(-2).ToDateTime(new TimeOnly(10, 0));
+            var appointment = new Appointment { PetId = petId, VetId = vetId, ServiceId = serviceId, StartsAt = start,
+                EndsAt = start.AddMinutes(30), DurationMinutes = 30, Fee = 50, Status = AppointmentStatus.Cancelled };
+            db.Appointments.Add(appointment); await db.SaveChangesAsync(); appointmentId = appointment.Id;
+        }
+        var query = $"?petId={petId}&serviceId={serviceId}&status=Cancelled";
+        var result = await Json(await vet.GetAsync("/api/appointments/search" + query));
+        Assert.Equal(appointmentId, Assert.Single(result.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
+        var html = WebUtility.HtmlDecode(await vet.GetStringAsync("/Appointments" + query));
+        Assert.Contains("Luna", html);
+        Assert.Contains(historicalService, html);
+        Assert.Equal(HttpStatusCode.NotFound, (await vet.GetAsync($"/api/pets/{petId}/health")).StatusCode);
+    }
+
+    [Fact]
     public async Task Cookie_authenticated_writes_need_antiforgery_and_cookie_alone_cannot_authorize_MCP()
     {
         await using var app = new ClinicWebApplication();
