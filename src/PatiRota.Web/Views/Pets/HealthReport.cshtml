@@ -1,0 +1,52 @@
+@model PetHealthDto
+@{
+    ViewData["Title"] = "Sağlık özeti";
+    ViewData["BodyClass"] = "health-report-page";
+    var pet = Model.Pet;
+    var examinations = Model.Appointments.Where(a => a.Status == AppointmentStatus.Completed).ToList();
+}
+<div class="health-report-actions no-print">
+    <a asp-action="Details" asp-route-id="@pet.Id" class="back-link">Sağlık profiline dön</a>
+    <button type="button" class="btn btn-primary" id="print-health">Yazdır / PDF kaydet</button>
+</div>
+<article class="health-report" aria-labelledby="health-report-title">
+    <header class="health-report-header">
+        <div><p class="health-report-brand">PatiRota · Hasta kaydı</p><h1 id="health-report-title">@pet.Name <span>Sağlık özeti</span></h1></div>
+        <p class="health-report-date">Hazırlanma zamanı<br /><time datetime="@Model.GeneratedAt.ToString("yyyy-MM-ddTHH:mm:ss")">@Ui.Date(Model.GeneratedAt) · @Model.GeneratedAt.ToString("HH:mm")</time><small>Türkiye saati</small></p>
+    </header>
+    <section class="health-report-section" aria-labelledby="health-patient-title">
+        <h2 id="health-patient-title">Hasta bilgileri</h2>
+        <dl class="health-patient-info">
+            <div><dt>Tür</dt><dd>@pet.Species</dd></div>
+            <div><dt>Irk</dt><dd>@pet.Breed</dd></div>
+            <div><dt>Doğum tarihi</dt><dd>@Ui.Date(pet.BirthDate)</dd></div>
+            <div><dt>Kilo</dt><dd>@pet.Weight.ToString("0.##", Ui.Turkish) kg</dd></div>
+            <div class="health-owner"><dt>Hayvan sahibi</dt><dd>@pet.OwnerName</dd></div>
+        </dl>
+    </section>
+    <section class="health-report-section" aria-labelledby="health-exams-title">
+        <h2 id="health-exams-title">Tamamlanan muayeneler</h2>
+        @if (!examinations.Any()) { <p class="health-empty">Görüntülenebilen tamamlanmış muayene kaydı bulunmuyor.</p> }
+        @foreach (var appointment in examinations)
+        {
+            <article class="health-entry">
+                <div class="health-entry-heading"><h3>@appointment.ServiceName</h3><time datetime="@appointment.StartsAt.ToString("yyyy-MM-ddTHH:mm:ss")">@Ui.Date(appointment.StartsAt) · @appointment.StartsAt.ToString("HH:mm")</time></div>
+                <p class="health-entry-meta">Veteriner hekim: @appointment.VetName</p>
+                <p class="health-note">@(string.IsNullOrWhiteSpace(appointment.ExamNote) ? "Muayene notu bulunmuyor." : appointment.ExamNote)</p>
+            </article>
+        }
+    </section>
+    <section class="health-report-section" aria-labelledby="health-vaccines-title">
+        <h2 id="health-vaccines-title">Aşı geçmişi</h2>
+        @if (!Model.Vaccinations.Any()) { <p class="health-empty">Henüz bir aşı kaydı eklenmedi.</p> }
+        @foreach (var vaccine in Model.Vaccinations)
+        {
+            <article class="health-entry">
+                <div class="health-entry-heading"><h3>@vaccine.Name</h3><span>Uygulama: <time datetime="@vaccine.GivenOn.ToString("yyyy-MM-dd")">@Ui.Date(vaccine.GivenOn)</time></span></div>
+                <p class="health-entry-meta">Sonraki doz: @(vaccine.NextDueOn.HasValue ? Ui.Date(vaccine.NextDueOn.Value) : "Planlanmadı")</p>
+                @if (!string.IsNullOrWhiteSpace(vaccine.Notes)) { <p class="health-note">@vaccine.Notes</p> }
+            </article>
+        }
+    </section>
+    <p class="health-report-footnote">Bu özet, görüntüleme yetkiniz kapsamındaki kayıtları içerir. Aşı tarihlerini veteriner hekiminizle birlikte değerlendirin.</p>
+</article>

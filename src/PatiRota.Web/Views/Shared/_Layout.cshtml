@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body class="@(signedIn ? "app-body" : "guest-body")">
+<body class="@(signedIn ? "app-body" : "guest-body") @ViewData["BodyClass"]">
     <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true"><defs>
         <symbol id="i-paw" viewBox="0 0 24 24"><ellipse cx="7" cy="7" rx="2.6" ry="3.4"/><ellipse cx="17" cy="7" rx="2.6" ry="3.4"/><ellipse cx="3" cy="12" rx="2.2" ry="2.8"/><ellipse cx="21" cy="12" rx="2.2" ry="2.8"/><path d="M6 17c0-3.5 3-6 6-6s6 2.5 6 6c0 4-3 3.4-6 2.3C9 20.4 6 21 6 17Z"/></symbol>
         <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>

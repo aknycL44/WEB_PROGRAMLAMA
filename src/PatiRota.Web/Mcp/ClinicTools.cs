@@ -36,6 +36,11 @@ public sealed class ClinicTools(ClinicService service)
     [McpServerTool(Name = "hayvanlarim", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Kullanıcının erişebildiği evcil hayvanları ve randevu için gerekli kimliklerini getirir.")]
     public Task<List<PetDto>> Pets() => Handle(service.GetPetsAsync);
 
+    [McpServerTool(Name = "saglik_ozeti", ReadOnly = true, Idempotent = true, OpenWorld = false),
+     Description("Hayvanın profilini, aşı kayıtlarını ve erişim yetkisi kapsamındaki randevu/muayene notlarını getirir. Veteriner yalnız kendi randevularını görür. GeneratedAt Türkiye yerel saatidir. Sonraki doz tarihinin boş olması tek doz anlamına gelmez; tarih planlanmamıştır.")]
+    public Task<PetHealthDto> PetHealth([Description("hayvanlarim aracından alınan evcil hayvan kimliği")] int hayvanId)
+        => Handle(() => service.GetPetHealthAsync(hayvanId));
+
     [McpServerTool(Name = "hizmetler", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Kliniğin hizmet kimliklerini, sürelerini ve ücretlerini getirir.")]
     public Task<List<ServiceDto>> Services() => Handle(service.GetServicesAsync);
 

@@ -61,6 +61,10 @@ Bu hesaplar yalnızca geliştirme/sunum verileridir. `sau`, şartnamede istenen 
 
 Kimlik denetimi sadece menü gizlemekten oluşmaz. Veri sorguları oturumdaki kullanıcının kimliği ve rolüyle sınırlandırılır. Başka üyeye ait kaydın URL'deki `id` değerini kullanmak kaydı açmaz. Yetki dışı tekil kayıtlar `404`, rolün yapamayacağı işlemler `403` ile sonuçlanır.
 
+Hayvanın sağlık profilindeki **Sağlık özetini aç** bağlantısı, hasta bilgilerini, tamamlanan muayeneleri ve aşı geçmişini yazdırılabilir biçimde gösterir. **Yazdır / PDF kaydet** tarayıcının yazdırma penceresini açar. Çıktıda gezinme menüsü, işlem düğmeleri, randevu ücretleri ve tamamlanmamış ziyaretler bulunmaz. Uzun notlar gerektiğinde sonraki sayfalara devam eder. Sonraki aşı tarihi boşsa **Planlanmadı** yazılır; bu durum tek doz uygulandığı anlamına gelmez.
+
+Sağlık profili, yazdırma görünümü, REST API ve `saglik_ozeti` MCP aracı aynı `GetPetHealthAsync` servisini kullanır. Üye kendi hayvanlarını, Admin tüm hastaları görebilir. Veteriner yalnız ilişkili hastalara erişir ve o hastanın yalnızca kendi randevu/muayene notlarını görür. Bu nedenle özet, kullanıcının erişim yetkisi kapsamındaki kayıtları içerir.
+
 ### Randevu kuralları
 
 - Yeni talep `Pending` (**Bekliyor**) durumundadır. İlgili veteriner veya Admin onaylayabilir ya da reddedebilir.
@@ -90,6 +94,7 @@ tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
   VaccinationCalendarTests.cs  Aşı dönemleri, tarih sınırları ve pano sayaçları
+  PetHealthTests.cs  Sağlık özeti, hekim notlarının ayrılması ve salt okunur erişim
   ReportFilterTests.cs  Hizmet/tarih filtreleri ve kayıtlı ücretlerden gelir hesabı
   ReportCsvExporterTests.cs  CSV hücreleri, Türkçe biçim ve formül benzeri metinler
   HttpIntegrationTests.cs  Gerçek HTTP hattında Identity, REST, CSRF ve MCP testleri
@@ -207,6 +212,7 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET | `/api/slots?serviceId=1&date=2030-01-08&vetId=1&petId=1` | Hekim ve hayvanın takvimine uygun saatler; `vetId` ve `petId` isteğe bağlı |
 | GET | `/api/pets` | Kullanıcının erişebildiği hayvanlar |
 | GET | `/api/pets/{id}` | Yetki denetimli tek hayvan |
+| GET | `/api/pets/{id}/health` | Hayvan profili, erişilebilir randevular ve aşı geçmişini bir sağlık DTO'sunda döndürür |
 | POST / PUT / DELETE | `/api/pets`, `/api/pets/{id}` | Hayvan oluşturma, güncelleme ve silme |
 | GET | `/api/vaccinations?petId=1&period=Upcoming` | Hayvanın aşı kayıtları; hayvan ve sonraki doz dönemi filtreleri isteğe bağlı |
 | GET / POST / PUT / DELETE | `/api/vaccinations`, `/api/vaccinations/{id}` | Yetki denetimli aşı CRUD; yazma Admin veya ilgili veteriner |
@@ -235,6 +241,8 @@ CSV dosyası `patirota-hizmet-raporu.csv` adıyla, UTF-8 BOM, noktalı virgül a
 Randevu düzenlerken `/api/slots` sorgusuna `excludeAppointmentId` eklenebilir. Bu kimlik yalnızca kullanıcının düzenlemeye yetkili olduğu, gelecekteki bekleyen/onaylı bir kaydı gösterebilir. `petId` verilmezse bu kaydın hayvanı kullanılır. Yeni bir randevu oluştururken bu parametre gönderilmez; kayıt anındaki çakışma denetimi her durumda yeniden çalışır.
 
 **HTTP durumları:** `200` başarılı okuma/güncelleme, `201` oluşturma, `204` silme, `400` geçersiz veri, `401` kimlik doğrulama gerekli, `403` rol yetkisi yok, `404` kayıt yok veya kullanıcıya ait değil, `409` çakışma veya ilişkili kayıt nedeniyle işlem yapılamıyor.
+
+Sağlık özeti yanıtının alanları `pet`, `appointments`, `vaccinations` ve `generatedAt` şeklindedir. `generatedAt` Türkiye yerel saatini belirtir. API/MCP randevu listesi erişilebilir tüm durumları içerir; yazdırma görünümü bunlardan yalnızca `Completed` olanları gösterir. Randevular seçilen hayvana göre veritabanında filtrelenir. Aşıdaki `nextDueOn`/`notes` ve randevudaki `examNote` alanları boşsa hem REST hem MCP yanıtında açıkça `null` döner. Sağlık API'si ve MVC görünümleri `no-store` yanıtıyla önbelleğe alınmaz.
 
 ### Örnek istek ve cevap
 
@@ -292,9 +300,12 @@ Uç: **`http://localhost:5180/mcp`**, taşıma: **Streamable HTTP**. Her çağr�
 | `asi_takvimi` | İzin verilen hayvanın aşı kayıtlarını getirir; isteğe bağlı `donem` ve `hayvanId` filtrelerini kullanır | Hayır |
 | `randevu_olustur` | Yetki, müsaitlik ve çakışmayı kontrol edip Bekliyor durumunda randevu oluşturur | **Evet** |
 | `hayvanlarim` | Kullanıcının erişebildiği hayvan kimliklerini ve temel bilgilerini getirir | Hayır |
+| `saglik_ozeti` | `hayvanId` ile profil, aşı geçmişi ve yetki kapsamındaki randevu/muayene notlarını getirir | Hayır |
 | `hizmetler` | Hizmet kimliklerini, sürelerini ve ücretlerini getirir | Hayır |
 
 `asi_takvimi` için `hayvanAdi` zorunludur. `donem` değerleri `tumu` (varsayılan), `yaklasan`, `geciken` ve `planlanmamis` olup REST API'deki dönemlerle aynı kuralları kullanır. Aynı adlı hayvanları ayırmak için isteğe bağlı `hayvanId` gönderilebilir. Yalnızca hayvan adıyla yapılan önceki çağrılar tüm geçmişi döndürmeye devam eder. Her filtre kullanıcının mevcut veri erişim sınırları içinde uygulanır.
+
+`saglik_ozeti` aracına yalnızca `hayvanId` gönderilir; kimlik `hayvanlarim` sonucundan seçilir. Örneğin araç adı `saglik_ozeti`, argümanları `{ "hayvanId": 1 }` olan `tools/call` isteği, erişim yetkisi varsa aynı hayvanın REST sağlık özetiyle eşleşen kayıtlarını getirir. Araç veri değiştirmez; yabancı veya bulunamayan hayvan için hata döner.
 
 Örnek MCP `tools/call` isteği; `hayvanId` yerine `hayvanlarim` aracından alınan gerçek kimlik kullanılmalıdır:
 
@@ -328,11 +339,13 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-2 Aralık 2026 tarihindeki son test sonucu **75/75 başarılı**: 49 servis/veritabanı testi, 13 CSV biçim testi ve 13 HTTP/MCP entegrasyon testi.
+3 Aralık 2026 tarihindeki son test sonucu **84/84 başarılı**: 56 servis/veritabanı testi, 13 CSV biçim testi ve 15 HTTP/MCP entegrasyon testi.
 
-Aynı gün Chrome'da dört aşı dönemi, filtrelerin korunması ve temizlenmesi, boş sonuç mesajı ve panodaki ayrı sayaçlar kontrol edildi. 390 piksel mobil görünümde sayfa taşması ve JavaScript hatası görülmedi. Görünüm kontrolünde eklenen geçici aşı kayıtları işlem sonunda silindi.
+2 Aralık 2026 tarihinde Chrome'da dört aşı dönemi, filtrelerin korunması ve temizlenmesi, boş sonuç mesajı ve panodaki ayrı sayaçlar kontrol edildi. 390 piksel mobil görünümde sayfa taşması ve JavaScript hatası görülmedi. Görünüm kontrolünde eklenen geçici aşı kayıtları işlem sonunda silindi.
 
 Rapor ekranı da Chrome'da kontrol edildi: gerçek CSV indirme, dosyanın ekranla aynı filtreleri kullanması, filtre değişince indirmenin kapanması, geçersiz tarih, sunucu hatası, eski isteğin geç dönmesi ve filtreleri temizleme senaryoları başarılı oldu. 390 piksel mobil rapor görünümünde sayfa taşması ve JavaScript hatası görülmedi.
+
+3 Aralık 2026 tarihinde sağlık profili ve özeti Chrome'da kontrol edildi. Örnek hasta özeti A4 PDF'de tek sayfa, tarayıcıda eklenen uzun deneme notu dört sayfa olarak üretildi. Yazdırmada menüler ve düğmeler gizlendi; 390 piksel profil/özet görünümlerinde ve uzun kesintisiz metinde yatay taşma olmadı. Bu deneme veritabanını değiştirmedi. MCP Inspector **1.0.7** üzerinden gerçek `saglik_ozeti` çağrısı başarılı oldu.
 
 30 Kasım 2026 tarihinde Chrome ile üç rolün ekranları, web formundan randevu oluşturma/silme, uygun saatlerin API'den yüklenmesi, rapor ekranı ve 390 piksel mobil görünüm kontrol edildi. Aynı tarihte MCP Inspector **1.0.7** ile gerçek `asi_takvimi("Pamuk")` çağrısı başarılı oldu.
 
@@ -353,6 +366,8 @@ Aşı takvimi testleri dün, bugün, 30 ve 31 gün sonrası ile tarihi planlanma
 
 Rapor testleri tarih sınırları ile hizmet filtresinin kesişimini, pasif hizmetlerin geçmişini, sıfır sonuçları ve yalnızca tamamlanmış kayıtlardaki ücretlerin ondalık hassasiyetini koruyarak toplanmasını sınar. CSV bağımsız bir ayrıştırıcıyla okunur; Türkçe karakterler, tırnak, ayırıcı, satır sonu ve formül benzeri hizmet adları kontrol edilir. HTTP testleri JSON/CSV sonuç eşleşmesini, dosya başlıklarını, önbelleğe almama ayarını ve yönetici yetkisini doğrular.
 
+Sağlık özeti testleri sahiplik, aynı hastadaki iki hekimin notlarının ayrılması, iptal/red ilişkilerinde erişim engeli, boş geçmiş, planlanmamış aşı tarihi, İstanbul saat damgası ve okumanın verileri değiştirmemesini kapsar. HTTP testleri REST/MCP kayıt eşliğini, salt okunur araç tanımını, MVC erişim denetimini ve muayene notlarının HTML olarak çalıştırılmadan gösterilmesini doğrular.
+
 ## Ekran görüntüleri
 
 Görseller çalışan yerel uygulamadan, yalnızca örnek veriler kullanılarak alınmıştır. Erişim anahtarları görüntülere dahil edilmemiştir.
@@ -368,6 +383,12 @@ Tarihi geçmiş doz kayıtları ve önümüzdeki 30 günün kayıtları ayrı g�
 Hayvan ve sonraki doz dönemi birlikte filtrelenebilir; seçili filtreler sonuç ekranında korunur.
 
 ![Yaklaşan dozlara göre filtrelenmiş aşı takvimi](docs/screenshots/asi-takvimi.png)
+
+### Yazdırılabilir sağlık özeti
+
+![Hasta bilgileri, tamamlanan muayeneler ve aşı geçmişi](docs/screenshots/saglik-ozeti.png)
+
+![Gezinme menüsü ve düğmelerin gizlendiği yazdırma görünümü](docs/screenshots/saglik-ozeti-yazdir.png)
 
 ### API ile uygun saat seçimi
 
@@ -393,11 +414,15 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 
 <img src="docs/screenshots/rapor-mobil.png" alt="Mobil hizmet filtresi ve CSV indirme görünümü" width="390" />
 
+<img src="docs/screenshots/saglik-ozeti-mobil.png" alt="Sağlık özetinin mobil görünümü" width="390" />
+
 ### MCP istemcisinden gerçek araç çağrısı
 
-MCP Inspector'da beş araç listelenir. `asi_takvimi`, giriş yapılan Deniz hesabının Pamuk isimli hayvanının kayıtlarını döndürür. `randevu_olustur` yazma aracının başarı, çakışma ve başka kullanıcı verisine erişim davranışı HTTP/MCP testleriyle ayrıca doğrulanmıştır.
+MCP sunucusunda altı araç bulunur. `saglik_ozeti`, giriş yapılan Deniz hesabının Pamuk isimli hayvanına ait yetkili sağlık kayıtlarını döndürür. `randevu_olustur` yazma aracının başarı, çakışma ve başka kullanıcı verisine erişim davranışı HTTP/MCP testleriyle ayrıca doğrulanmıştır.
 
 ![MCP Inspector araç listesi ve başarılı aşı takvimi çağrısı](docs/screenshots/mcp-tools.png)
+
+![MCP Inspector üzerinden başarılı sağlık özeti çağrısı](docs/screenshots/mcp-saglik-ozeti.png)
 
 ## Şartname eşleştirmesi
 
@@ -416,7 +441,7 @@ MCP Inspector'da beş araç listelenir. `asi_takvimi`, giriş yapılan Deniz hes
 | Temel varlıklarda CRUD | Hizmet, hekim, hayvan, aşı ve randevu ekranları |
 | İstemci/sunucu doğrulama | DataAnnotations, jQuery Validation ve servis kuralları |
 | REST API / DTO / HTTP durumları | `/api` uçları ve `Contracts` |
-| En az üç MCP aracı, en az biri yazma | `/mcp` altında beş araç; `randevu_olustur` veri yazar |
+| En az üç MCP aracı, en az biri yazma | `/mcp` altında altı araç; `randevu_olustur` veri yazar |
 | MVC, REST, MCP aynı iş kuralları | Üçü de `ClinicService` çağırır |
 | Yetkilendirilmiş MCP ve veri sahipliği | Bearer kimliği ve servis sorgu filtreleri |
 

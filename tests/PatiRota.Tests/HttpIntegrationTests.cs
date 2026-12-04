@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using PatiRota.Web.Data;
+using PatiRota.Web.Models;
 using PatiRota.Web.Services;
 using Xunit;
 
@@ -338,6 +339,90 @@ public sealed class HttpIntegrationTests
                 Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(route + query)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(route + "?serviceId=999999")).StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Pet_health_API_MCP_and_MVC_share_owner_scope_and_expose_read_only_tool()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        using var other = await app.AuthorizedAsync("ece@example.com");
+        using var anonymous = app.Browser();
+        var petId = (await GetArray(owner, "/api/pets")).First(p => p.GetProperty("name").GetString() == "Pamuk").GetProperty("id").GetInt32();
+        var response = await owner.GetAsync($"/api/pets/{petId}/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var health = await Json(response);
+        Assert.Equal(petId, health.GetProperty("pet").GetProperty("id").GetInt32());
+        Assert.NotEmpty(health.GetProperty("appointments").EnumerateArray());
+        Assert.All(health.GetProperty("appointments").EnumerateArray(), a => Assert.Equal(petId, a.GetProperty("petId").GetInt32()));
+        Assert.All(health.GetProperty("vaccinations").EnumerateArray(), v => Assert.Equal(petId, v.GetProperty("petId").GetInt32()));
+        Assert.True(DateTime.TryParse(health.GetProperty("generatedAt").GetString(), out _));
+        var tool = await Tool(owner, "saglik_ozeti", new { hayvanId = petId });
+        Assert.False(ToolError(tool), ToolText(tool));
+        using var parsed = JsonDocument.Parse(ToolText(tool));
+        foreach (var property in new[] { "pet", "appointments", "vaccinations" })
+            Assert.True(JsonElement.DeepEquals(health.GetProperty(property), parsed.RootElement.GetProperty(property)), $"REST/MCP differ in {property}.");
+        var tools = (await Rpc(owner, "tools/list", new { })).GetProperty("result").GetProperty("tools");
+        var listed = Assert.Single(tools.EnumerateArray(), t => t.GetProperty("name").GetString() == "saglik_ozeti");
+        Assert.True(listed.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        foreach (var route in new[] { $"/api/pets/{petId}/health", $"/Pets/Details/{petId}", $"/Pets/HealthReport/{petId}" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(route)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(route)).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/pets/{petId}/health")).StatusCode);
+        Assert.True(ToolError(await Tool(other, "saglik_ozeti", new { hayvanId = petId })));
+        Assert.True(ToolError(await Tool(owner, "saglik_ozeti", new { hayvanId = 999999 })));
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync("/Pets/HealthReport/999999")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Pet_health_limits_vet_notes_and_print_encodes_clinical_text_and_unplanned_doses()
+    {
+        await using var app = new ClinicWebApplication();
+        using var owner = await app.AuthorizedAsync();
+        using var vet = await app.AuthorizedAsync("selin@patirota.test");
+        const string privateNote = "HEKIM_2_NOTU <script>window.healthInjected=true</script>\nİkinci satır";
+        int petId, vetId;
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var ownVisit = await db.Appointments.FirstAsync(a => a.Pet.Name == "Pamuk" && a.Status == AppointmentStatus.Completed);
+            petId = ownVisit.PetId; vetId = ownVisit.VetId;
+            var otherVetId = await db.Veterinarians.Where(v => v.Id != vetId).Select(v => v.Id).FirstAsync();
+            db.Appointments.Add(new Appointment
+            {
+                PetId = petId, VetId = otherVetId, ServiceId = ownVisit.ServiceId,
+                StartsAt = ownVisit.StartsAt.AddHours(2), EndsAt = ownVisit.EndsAt.AddHours(2),
+                DurationMinutes = ownVisit.DurationMinutes, Fee = ownVisit.Fee,
+                Status = AppointmentStatus.Completed, ExamNote = privateNote
+            });
+            db.Vaccinations.Add(new Vaccination { PetId = petId, Name = "Tarihsiz örnek aşı", GivenOn = DateOnly.FromDateTime(ownVisit.StartsAt), NextDueOn = null });
+            await db.SaveChangesAsync();
+        }
+        var health = await Json(await vet.GetAsync($"/api/pets/{petId}/health"));
+        Assert.NotEmpty(health.GetProperty("appointments").EnumerateArray());
+        Assert.All(health.GetProperty("appointments").EnumerateArray(), a => Assert.Equal(vetId, a.GetProperty("vetId").GetInt32()));
+        var tool = await Tool(vet, "saglik_ozeti", new { hayvanId = petId });
+        Assert.False(ToolError(tool), ToolText(tool));
+        using var parsed = JsonDocument.Parse(ToolText(tool));
+        var unplanned = Assert.Single(parsed.RootElement.GetProperty("vaccinations").EnumerateArray(), v => v.GetProperty("name").GetString() == "Tarihsiz örnek aşı");
+        Assert.Equal(JsonValueKind.Null, unplanned.GetProperty("nextDueOn").ValueKind);
+        Assert.DoesNotContain("HEKIM_2_NOTU", ToolText(tool));
+        Assert.DoesNotContain("HEKIM_2_NOTU", await vet.GetStringAsync($"/Pets/HealthReport/{petId}"));
+        var print = await owner.GetAsync($"/Pets/HealthReport/{petId}");
+        Assert.Equal(HttpStatusCode.OK, print.StatusCode);
+        Assert.True(print.Headers.CacheControl?.NoStore);
+        var html = await print.Content.ReadAsStringAsync();
+        Assert.Contains("HEKIM_2_NOTU", html);
+        Assert.DoesNotContain("<script>window.healthInjected=true</script>", html);
+        Assert.Contains("&lt;script&gt;", html);
+        Assert.Contains("Planlanmadı", WebUtility.HtmlDecode(html));
+        Assert.DoesNotContain("Tek doz", WebUtility.HtmlDecode(html));
+        var profile = WebUtility.HtmlDecode(await owner.GetStringAsync($"/Pets/Details/{petId}"));
+        Assert.Contains("Planlanmadı", profile);
+        Assert.DoesNotContain("Tek doz", profile);
     }
 
     [Fact]

@@ -268,6 +268,16 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         };
     }
 
+    public async Task<PetHealthDto> GetPetHealthAsync(int id)
+    {
+        var pet = await GetPetAsync(id);
+        // Pet access does not expand a veterinarian's access to another doctor's appointments.
+        var appointments = await AppointmentDetails().AsNoTracking().Where(a => a.PetId == id)
+            .OrderByDescending(a => a.StartsAt).ThenByDescending(a => a.Id).ToListAsync();
+        var vaccinations = await GetVaccinationsAsync(petId: id);
+        return new(pet, appointments.Select(ToDto).ToList(), vaccinations, clock.Now);
+    }
+
     private async Task<Pet> ClinicalPetAsync(int petId)
     {
         Auth();

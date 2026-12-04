@@ -37,6 +37,8 @@ public sealed class ApiController(ClinicService service) : ControllerBase
     public async Task<IActionResult> Pets() => Ok(await service.GetPetsAsync());
     [HttpGet("pets/{id:int}")]
     public async Task<IActionResult> Pet(int id) => Ok(await service.GetPetAsync(id));
+    [HttpGet("pets/{id:int}/health"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PetHealth(int id) => Ok(await service.GetPetHealthAsync(id));
     [HttpPost("pets")]
     public async Task<IActionResult> CreatePet(PetInput input) { var item = await service.SavePetAsync(null, input); return Created($"/api/pets/{item.Id}", item); }
     [HttpPut("pets/{id:int}")]

@@ -15,6 +15,7 @@
     }));
     const clinicDate = document.getElementById("clinic-date");
     if (clinicDate) clinicDate.textContent = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeZone: "Europe/Istanbul" }).format(new Date());
+    document.getElementById("print-health")?.addEventListener("click", () => window.print());
 
     const money = value => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 2 }).format(value);
     async function getJson(url, signal) {

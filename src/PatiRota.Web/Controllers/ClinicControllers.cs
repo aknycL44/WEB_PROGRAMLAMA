@@ -76,13 +76,10 @@ public sealed class HomeController(ClinicService service) : ClinicMvcController
 public sealed class PetsController(ClinicService service) : ClinicMvcController
 {
     public async Task<IActionResult> Index() => View(await service.GetPetsAsync());
-    public async Task<IActionResult> Details(int id)
-    {
-        var pet = await service.GetPetAsync(id);
-        ViewBag.Vaccinations = await service.GetVaccinationsAsync(petId: id);
-        ViewBag.Appointments = (await service.GetAppointmentsAsync()).Where(a => a.PetId == id).OrderByDescending(a => a.StartsAt).ToList();
-        return View(pet);
-    }
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Details(int id) => View(await service.GetPetHealthAsync(id));
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> HealthReport(int id) => View(await service.GetPetHealthAsync(id));
     [Authorize(Roles = "Admin,Uye")]
     public async Task<IActionResult> Create()
     {

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using PatiRota.Web.Models;
 
 namespace PatiRota.Web.Contracts;
@@ -9,10 +10,14 @@ public sealed record VetDto(int Id, string UserId, string FullName, string Speci
     List<int> ServiceIds, List<string> ServiceNames, List<AvailabilityDto> Availability);
 public sealed record UserOptionDto(string Id, string FullName, string Email);
 public sealed record PetDto(int Id, string OwnerId, string OwnerName, string Name, string Species, string Breed, DateOnly BirthDate, decimal Weight);
-public sealed record VaccinationDto(int Id, int PetId, string PetName, string Name, DateOnly GivenOn, DateOnly? NextDueOn, string? Notes);
+public sealed record VaccinationDto(int Id, int PetId, string PetName, string Name, DateOnly GivenOn,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateOnly? NextDueOn,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Notes);
 public enum VaccinationPeriod { All, Upcoming, Overdue, Unscheduled }
 public sealed record AppointmentDto(int Id, int PetId, string PetName, string OwnerName, int ServiceId, string ServiceName,
-    int VetId, string VetName, DateTime StartsAt, DateTime EndsAt, int DurationMinutes, decimal Fee, AppointmentStatus Status, string? ExamNote);
+    int VetId, string VetName, DateTime StartsAt, DateTime EndsAt, int DurationMinutes, decimal Fee, AppointmentStatus Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? ExamNote);
+public sealed record PetHealthDto(PetDto Pet, List<AppointmentDto> Appointments, List<VaccinationDto> Vaccinations, DateTime GeneratedAt);
 public sealed record ClinicDto(string Name, string Address, string Phone, TimeOnly OpeningTime, TimeOnly ClosingTime, List<DayOfWeek> OpenDays);
 public sealed record SlotDto(int VetId, string VetName, DateTime StartsAt, DateTime EndsAt);
 public sealed record ReportRowDto(int ServiceId, string ServiceName, int AppointmentCount, int CompletedCount, decimal Revenue);
