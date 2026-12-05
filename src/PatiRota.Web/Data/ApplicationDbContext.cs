@@ -14,6 +14,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<Pet> Pets => Set<Pet>();
     public DbSet<Vaccination> Vaccinations => Set<Vaccination>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<AppointmentHistoryEntry> AppointmentHistoryEntries => Set<AppointmentHistoryEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -53,5 +54,15 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         b.Entity<Appointment>().Property(x => x.ExamNote).HasMaxLength(5000);
         b.Entity<Appointment>().HasIndex(x => new { x.VetId, x.StartsAt, x.EndsAt });
         b.Entity<Appointment>().HasIndex(x => new { x.PetId, x.StartsAt, x.EndsAt });
+        b.Entity<AppointmentHistoryEntry>().HasOne(x => x.Appointment).WithMany()
+            .HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<AppointmentHistoryEntry>().HasIndex(x => new { x.AppointmentId, x.OccurredAtUtc, x.Id });
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.ActorName).HasMaxLength(150);
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.ActorRole).HasMaxLength(20);
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.OwnerId).HasMaxLength(450);
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.VetUserId).HasMaxLength(450);
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.PetName).HasMaxLength(100);
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.ServiceName).HasMaxLength(100);
+        b.Entity<AppointmentHistoryEntry>().Property(x => x.VetName).HasMaxLength(150);
     }
 }

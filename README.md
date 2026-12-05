@@ -69,11 +69,21 @@ Randevu listesinde durum, gün, hayvan, hizmet ve hekim filtreleri birlikte kull
 
 Filtre seçenekleri kullanıcının görebildiği randevu geçmişinden oluşturulur: üye kendi hayvanlarının, veteriner kendi randevularının, Admin tüm randevuların seçeneklerini görür. Pasif hizmet ve hekimlerle yapılmış eski randevular da filtrelenebilir. Veteriner, kendi iptal/reddedilmiş randevusunu geçmişte bulabilir; bu kayıt tek başına hastanın sağlık profiline veya aşılarına erişim sağlamaz.
 
+### Randevu işlem geçmişi
+
+Randevu detayındaki **İşlem geçmişi**, oluşturma, yeniden planlama, onay, red, iptal ve tamamlama işlemlerini en yeniden eskiye gösterir. Her kayıtta işlemi yapan kişinin o andaki adı ve rolü, işlem zamanı, önceki/sonraki durum ve işlem sonrasındaki hayvan, hizmet, hekim ve randevu saatleri saklanır. Sonradan bir adın değiştirilmesi eski kayıtları değiştirmez. Muayene notları işlem geçmişine kopyalanmaz; sağlık kaydında kalır.
+
+Geçmişi okumak için önce randevuya **güncel erişim yetkisi** gerekir. Ardından üye yalnızca işlem anında kendi hesabına ait olan, veteriner yalnızca işlem anında kendisine atanmış olan kayıtları görür; Admin tümünü görebilir. Yönetici randevuyu başka bir hayvan sahibine veya hekime taşıdığında yeni kişiler önceki kişilere ait işlem kayıtlarını göremez. Yeniden planlama kaydı yalnızca işlem sonrasındaki bilgileri içerir.
+
+İşlem geçmişi MVC, REST API veya MCP üzerinden yapılan randevu değişikliğinde ortak servis tarafından yazılır. Randevu ve geçmiş kaydı aynı SQLite transaction'ında, aynı `SaveChanges` çağrısıyla kaydedilir; başarısız işlem geçmişe eklenmez. İşlem anı veritabanında UTC olarak saklanır; API'deki `occurredAt` alanında İstanbul saat dilimiyle (`+03:00`) döner. Randevunun `startsAt`/`endsAt` alanları Türkiye yerel saatidir. Aynı andaki olaylar kimliklerine göre sıralanır.
+
+Bu özellikten önceki randevular için geriye dönük işlem kaydı üretilmez; ilk sonraki gerçek işleme kadar geçmiş boş görünür. İzin verilen bir randevu kaydı silindiğinde bağlı işlem geçmişi de kalıcı olarak silinir; silme açıklaması ve onay mesajı bunu belirtir.
+
 ### Randevu kuralları
 
 - Yeni talep `Pending` (**Bekliyor**) durumundadır. İlgili veteriner veya Admin onaylayabilir ya da reddedebilir.
 - Randevu hem klinik çalışma gün/saatlerine hem seçilen hekimin müsaitlik aralığına tamamen sığmalıdır. Hekim seçilen hizmeti sunmalıdır.
-- Geçmiş zamana randevu alınamaz. Tarih ve saatler **Europe/Istanbul** yerel saatidir; JSON tarihine `Z` veya başka saat dilimi eklenmez.
+- Geçmiş zamana randevu alınamaz. Randevunun başlangıç/bitiş saatleri **Europe/Istanbul** yerel saatidir; bu alanlara `Z` veya başka saat dilimi eklenmez. İşlem geçmişinin `occurredAt` alanı ise saat dilimini açıkça içerir.
 - Çakışma hesabı yalnızca başlangıç saatini karşılaştırmaz: `yeniBaşlangıç < mevcutBitiş && yeniBitiş > mevcutBaşlangıç`. Aynı hayvanın farklı hekimlerle eşzamanlı randevusu da engellenir.
 - Uygun saat listesi, seçilen hayvanın başka hekimlerdeki randevularını da dikkate alır. Hayvan değiştirildiğinde liste yenilenir. Düzenleme ekranında yalnızca düzenlenen yetkili kayıt hesaptan çıkarılır; mevcut saat diğer kurallara uygunsa tekrar seçilebilir. Hayvan ve randevu kimlikleri bu sorguda da sahiplik denetiminden geçer.
 - Hizmet süresi ve ücret randevuya kopyalanır. Sonradan hizmet fiyatını değiştirmek önceki randevunun ücretini değiştirmez.
@@ -98,6 +108,9 @@ tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
   AppointmentSearchTests.cs  Randevu filtreleri, sayfalama ve yetkili tarihçe seçenekleri
+  AppointmentHistoryTests.cs  İşlem geçmişi, yeniden atama yetkileri ve atomik kayıt
+  AppointmentHistoryHttpTests.cs  Geçmiş DTO'su, MVC gösterimi ve HTTP yetkileri
+  AppointmentHistoryMigrationTests.cs  Mevcut veritabanını kayıt kaybetmeden yükseltme
   VaccinationCalendarTests.cs  Aşı dönemleri, tarih sınırları ve pano sayaçları
   PetHealthTests.cs  Sağlık özeti, hekim notlarının ayrılması ve salt okunur erişim
   ReportFilterTests.cs  Hizmet/tarih filtreleri ve kayıtlı ücretlerden gelir hesabı
@@ -130,6 +143,7 @@ erDiagram
     Pet ||--o{ Appointment : attends
     Veterinarian ||--o{ Appointment : examines
     ClinicServiceEntity ||--o{ Appointment : requested_for
+    Appointment ||--o{ AppointmentHistoryEntry : records
     ApplicationUser {
         string Id PK
         string FullName
@@ -199,9 +213,28 @@ erDiagram
         int Status
         string ExamNote
     }
+    AppointmentHistoryEntry {
+        int Id PK
+        int AppointmentId FK
+        datetime OccurredAtUtc
+        int Action
+        string ActorName
+        string ActorRole
+        string OwnerId "işlem anındaki erişim kapsamı"
+        string VetUserId "işlem anındaki erişim kapsamı"
+        int PreviousStatus "boş olabilir"
+        int Status
+        string PetName
+        string ServiceName
+        string VetName
+        datetime StartsAt
+        datetime EndsAt
+    }
 ```
 
 Identity'nin kullanıcı/rol/claim/token tabloları EF Core Identity tarafından oluşturulur. `VetService` birleşik anahtarlı çoktan çoğa ilişki tablosudur. `Veterinarian.UserId` benzersizdir. Hekim ve hayvanın başlangıç/bitiş saatleri üzerinde çakışma sorgularını destekleyen indeksler bulunur. Tek klinik seçildiği için `Clinic.Id = 1` veritabanı kısıtı vardır.
+
+`AppointmentHistoryEntry`, randevuya bire-çok bağlıdır ve randevu silindiğinde `Cascade` ile silinir. `OwnerId`/`VetUserId` işlem anındaki erişim kapsamının kopyalarıdır; kullanıcı tablosuna güncel ilişki olarak bağlanmaz ve DTO'ya dahil edilmez. Adlar ile randevu saatleri de olay anındaki değerleri korur. `(AppointmentId, OccurredAtUtc, Id)` indeksi geçmiş sorgusunu destekler. Yeni migration yalnızca geçmiş tablosunu ve indeksini ekler; mevcut randevuları değiştirmez ve geçmiş olay üretmez.
 
 ## REST API
 
@@ -224,6 +257,7 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | GET | `/api/appointments` | Kullanıcıya göre filtrelenen randevular; mevcut dizi yanıtı korunur |
 | GET | `/api/appointments/search` | Birlikte çalışan durum/gün/hayvan/hizmet/hekim filtreleri ve sayfalı DTO |
 | GET | `/api/appointments/{id}` | Yetki denetimli tek randevu |
+| GET | `/api/appointments/{id}/history` | Güncel erişime ve işlem anındaki sahip/hekim kapsamına göre süzülen işlem geçmişi |
 | POST | `/api/appointments` | Randevu oluşturma |
 | PUT | `/api/appointments/{id}` | Randevuyu yeniden planlama |
 | DELETE | `/api/appointments/{id}` | İzin verilen randevu kaydını silme |
@@ -255,6 +289,8 @@ Randevu düzenlerken `/api/slots` sorgusuna `excludeAppointmentId` eklenebilir. 
 **HTTP durumları:** `200` başarılı okuma/güncelleme, `201` oluşturma, `204` silme, `400` geçersiz veri, `401` kimlik doğrulama gerekli, `403` rol yetkisi yok, `404` kayıt yok veya kullanıcıya ait değil, `409` çakışma veya ilişkili kayıt nedeniyle işlem yapılamıyor.
 
 Sağlık özeti yanıtının alanları `pet`, `appointments`, `vaccinations` ve `generatedAt` şeklindedir. `generatedAt` Türkiye yerel saatini belirtir. API/MCP randevu listesi erişilebilir tüm durumları içerir; yazdırma görünümü bunlardan yalnızca `Completed` olanları gösterir. Randevular seçilen hayvana göre veritabanında filtrelenir. Aşıdaki `nextDueOn`/`notes` ve randevudaki `examNote` alanları boşsa hem REST hem MCP yanıtında açıkça `null` döner. Sağlık API'si ve MVC görünümleri `no-store` yanıtıyla önbelleğe alınmaz.
+
+İşlem geçmişi API'si `AppointmentHistoryDto[]` döndürür. `action`, `Created`, `Rescheduled` veya `StatusChanged` değerini alır; onay/red/iptal/tamamlama `status` alanından anlaşılır. Oluşturma kaydında `previousStatus` açıkça `null` döner. Yetkili ancak geçmişi olmayan randevu `200` ve `[]`, bulunamayan veya erişilemeyen randevu `404`, kimlik doğrulaması olmayan API çağrısı `401` döndürür. Geçmiş API'si ve randevu detay sayfası `no-store` yanıtı kullanır.
 
 ### Örnek istek ve cevap
 
@@ -336,6 +372,34 @@ Authorization: Bearer <accessToken>
 }
 ```
 
+İşlem geçmişi örneği; aşağıdaki kimlik ve zamanlar gösterim amaçlıdır:
+
+```http
+GET /api/appointments/12/history HTTP/1.1
+Authorization: Bearer <accessToken>
+```
+
+`200 OK` yanıtı:
+
+```json
+[
+  {
+    "id": 31,
+    "action": "Created",
+    "occurredAt": "2030-01-07T08:00:00+03:00",
+    "actorName": "Deniz Yılmaz",
+    "actorRole": "Uye",
+    "previousStatus": null,
+    "status": "Pending",
+    "petName": "Pamuk",
+    "serviceName": "Genel muayene",
+    "vetName": "Selin Arslan",
+    "startsAt": "2030-01-08T10:00:00",
+    "endsAt": "2030-01-08T10:30:00"
+  }
+]
+```
+
 Tarayıcıda oturum çereziyle yapılan yazma çağrıları antiforgery doğrulamasından geçer. Haricî istemciler `Authorization: Bearer ...` kullanır. MCP yalnızca Bearer kimliğini kabul eder; web oturum çerezi MCP çağrısını yetkilendirmez.
 
 ## MCP sunucusu ve yapay zekâ entegrasyonu
@@ -387,7 +451,9 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-4 Aralık 2026 tarihindeki son test sonucu **97/97 başarılı**: 66 servis/veritabanı testi, 13 CSV biçim testi ve 18 HTTP/MCP entegrasyon testi.
+5 Aralık 2026 tarihindeki son test sonucu **112/112 başarılı**: 78 servis/veritabanı testi, 13 CSV biçim testi, 20 HTTP/MCP entegrasyon testi ve 1 migration testi.
+
+5 Aralık 2026 tarihinde işlem geçmişi Chrome'da kontrol edildi: MVC formundan oluşturma, düzenleme ve iptal; API üzerinden hekim onayı; eski/yeni randevu saatlerinin korunması ve olayların sırası doğrulandı. Önceden oluşturulmuş örnek randevularda geçmişin boş olduğu görüldü. 390 piksel mobil görünümde ve 200 karakterlik kesintisiz deneme adında sayfa yatay taşması, JavaScript hatası oluşmadı. Geçici randevu API üzerinden `204` ile silindi; ardından geçmiş ucu `404` döndürdü.
 
 5 Aralık 2026 tarihinde randevu arama ekranı Chrome'da doğrulandı: tüm filtrelerin birlikte çalışması, önceki/sonraki bağlantılarında filtrelerin ve özel `pageSize=2` değerinin korunması, filtre değişince ilk sayfaya dönülmesi, temizleme, boş sonuç ve çok büyük sayfa numarasının (`int.MaxValue`) son sayfaya indirilmesi başarılı oldu. 390 piksel mobil görünümde sayfa yatay taşması ve JavaScript hatası görülmedi. Kontrol için oluşturulan üç geçici randevu işlem sonunda API üzerinden `204` yanıtıyla silindi.
 
@@ -413,6 +479,8 @@ Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte Owner
 Saat sorgusu testleri, başka hekimdeki hayvan çakışmalarını, bitişik saatlerin serbest kalmasını, düzenlenen kaydın kendi saatini engellememesini ve başka bir hayvana geçişi kapsar. Başka kullanıcıya ait veya bulunmayan kimlikler, geçmiş/sonlanmış randevular ve veterinerin yeniden planlama yetkisi de sınanır. REST ve MCP üzerinden hayvan filtresinin aynı sonucu üretmesi doğrulanır.
 
 `AppointmentSearchTests.cs` filtrelerin kesişimini, günün iki sınırını, aynı saatteki kayıtların kimliğe göre tutarlı sıralanmasını, sayfalarda tekrar olmamasını ve toplamların üye/veteriner/Admin yetkisine göre hesaplanmasını sınar. Geçersiz sorgular, boş sonuçlar, çok büyük sayfa numarası, başka kullanıcıya ait/bulunamayan hayvanlar ve eski dizi yanıtıyla kayıt eşliği kontrol edilir. Pasif hizmet/hekim seçenekleri ve veterinerin iptal/red tarihçesini görmesinin sağlık erişimini genişletmemesi de kapsanır. `HttpIntegrationTests.cs` arama DTO'sunu, eski API uyumunu, MVC/API sorgu doğrulamasını ve bu tarihçe yetkilerini gerçek HTTP istekleriyle doğrular.
+
+`AppointmentHistoryTests.cs` gerçek aktör adı, ad/saat kopyalarının korunması, UTC/İstanbul dönüşümü, olay sırası, geçersiz işlemlerde kayıt oluşmaması, yeniden atamada geçmişin ayrılması ve silme davranışını sınar. Geçmiş yazımını reddeden SQLite tetikleyicisiyle randevu değişikliğinin de geri alınması; eşzamanlı rezervasyonda yalnızca başarılı randevunun geçmişinin oluşması kontrol edilir. `AppointmentHistoryHttpTests.cs`, REST ve MVC erişimini, DTO'da özel kapsam alanları ve muayene notu bulunmamasını, `no-store` başlığını ve aktör adının HTML olarak çalıştırılmadan gösterilmesini doğrular. `AppointmentHistoryMigrationTests.cs`, ilk migration ile oluşturulmuş veritabanını yükselterek mevcut randevu, ücret, not ve ilişkilerin korunmasını; eski kayıtlar için geçmiş uydurulmamasını denetler.
 
 Aşı takvimi testleri dün, bugün, 30 ve 31 gün sonrası ile tarihi planlanmamış kayıtları ayırır. İstanbul'da gece yarısı değişimi, hayvan adı/kimliği ile dönem filtrelerinin birlikte çalışması, üye/veteriner/Admin veri erişimi ve panodaki ayrı sayaçlar sınanır. REST ile MCP'nin aynı kayıtları döndürmesi, geçersiz dönemlerin reddedilmesi ve eski tek argümanlı MCP çağrısının korunması da HTTP testleriyle doğrulanır.
 
@@ -452,6 +520,12 @@ Durum, gün, hayvan, hizmet ve hekim filtreleri birlikte uygulanır; sonuç topl
 
 ![Birlikte kullanılan filtreler ve sayfa bağlantılarıyla randevu arama ekranı](docs/screenshots/randevu-arama.png)
 
+### Randevu işlem geçmişi
+
+İşlemi yapan kişi, önceki/sonraki durum ve işlem sonrasındaki randevu bilgileri en yeni işlemden başlayarak gösterilir. Görseller 5 Aralık 2026 tarihindeki tarayıcı kontrolünde alınmıştır; deneme randevusu işlem sonunda silinmiştir.
+
+![Oluşturma, onay ve yeniden planlama kayıtlarıyla randevu işlem geçmişi](docs/screenshots/randevu-gecmisi.png)
+
 ### Mevcut saati koruyarak randevu düzenleme
 
 Kayıt düzenlenirken kendi saati müsaitlik listesinden çıkarılmaz. Hayvanın ve hekimin diğer randevuları çakışma hesabında kalır.
@@ -475,6 +549,8 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 <img src="docs/screenshots/saglik-ozeti-mobil.png" alt="Sağlık özetinin mobil görünümü" width="390" />
 
 <img src="docs/screenshots/randevu-arama-mobil.png" alt="Randevu filtreleri ve sayfalamanın mobil görünümü" width="390" />
+
+<img src="docs/screenshots/randevu-gecmisi-mobil.png" alt="İşlem zamanları ve randevu bilgileriyle mobil işlem geçmişi" width="390" />
 
 ### MCP istemcisinden gerçek araç çağrısı
 

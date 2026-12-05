@@ -119,7 +119,13 @@ public sealed class AppointmentsController(ClinicService service) : ClinicMvcCon
         ViewBag.Options = await service.GetAppointmentFiltersAsync();
         return View(page);
     }
-    public async Task<IActionResult> Details(int id) => View(await service.GetAppointmentAsync(id));
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Details(int id)
+    {
+        var appointment = await service.GetAppointmentAsync(id);
+        ViewBag.History = await service.GetAppointmentHistoryAsync(id);
+        return View(appointment);
+    }
     [Authorize(Roles = "Admin,Uye")]
     public async Task<IActionResult> Create(int? petId)
     {

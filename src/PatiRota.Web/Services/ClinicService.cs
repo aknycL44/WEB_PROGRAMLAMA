@@ -381,6 +381,36 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         return ToDto(appointment);
     }
 
+    public async Task<List<AppointmentHistoryDto>> GetAppointmentHistoryAsync(int id)
+    {
+        if (!await VisibleAppointments().AnyAsync(a => a.Id == id)) throw Error(404, "Randevu bulunamadı.");
+        var query = db.AppointmentHistoryEntries.AsNoTracking().Where(h => h.AppointmentId == id);
+        if (!IsAdmin)
+        {
+            var uid = UserId;
+            query = IsVet ? query.Where(h => h.VetUserId == uid) : query.Where(h => h.OwnerId == uid);
+        }
+        var entries = await query.OrderByDescending(h => h.OccurredAtUtc).ThenByDescending(h => h.Id).ToListAsync();
+        return entries.Select(h => new AppointmentHistoryDto(h.Id, h.Action, ClinicClock.InIstanbul(h.OccurredAtUtc),
+            h.ActorName, h.ActorRole, h.PreviousStatus, h.Status, h.PetName, h.ServiceName, h.VetName, h.StartsAt, h.EndsAt)).ToList();
+    }
+
+    private async Task RecordAppointmentHistoryAsync(Appointment appointment, AppointmentHistoryAction action,
+        AppointmentStatus? previousStatus = null)
+    {
+        var uid = UserId;
+        var actorName = await db.Users.Where(u => u.Id == uid).Select(u => u.FullName).SingleAsync();
+        db.AppointmentHistoryEntries.Add(new AppointmentHistoryEntry
+        {
+            Appointment = appointment, OccurredAtUtc = clock.UtcNow, Action = action,
+            ActorName = actorName, ActorRole = IsAdmin ? AppRoles.Admin : IsVet ? AppRoles.Veteriner : AppRoles.Uye,
+            OwnerId = appointment.Pet.OwnerId, VetUserId = appointment.Vet.UserId,
+            PreviousStatus = previousStatus, Status = appointment.Status,
+            PetName = appointment.Pet.Name, ServiceName = appointment.Service.Name, VetName = appointment.Vet.FullName,
+            StartsAt = appointment.StartsAt, EndsAt = appointment.EndsAt
+        });
+    }
+
     private static bool IsOpen(Clinic clinic, DayOfWeek day) => (clinic.OpenDaysMask & (1 << (int)day)) != 0;
     private static bool Fits(DateTime start, DateTime end, DayOfWeek day, TimeOnly opens, TimeOnly closes) =>
         start.DayOfWeek == day && start.Date == end.Date && TimeOnly.FromDateTime(start) >= opens && TimeOnly.FromDateTime(end) <= closes;
@@ -415,7 +445,9 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
             var appointment = new Appointment { Pet = booking.Pet, PetId = booking.Pet.Id, Service = booking.Service, ServiceId = booking.Service.Id,
                 Vet = booking.Vet, VetId = booking.Vet.Id, StartsAt = booking.Start, EndsAt = booking.End, DurationMinutes = booking.Service.DurationMinutes,
                 Fee = booking.Service.Price, Status = AppointmentStatus.Pending, CreatedAtUtc = clock.UtcNow };
-            db.Appointments.Add(appointment); await db.SaveChangesAsync(); return ToDto(appointment);
+            db.Appointments.Add(appointment);
+            await RecordAppointmentHistoryAsync(appointment, AppointmentHistoryAction.Created);
+            await db.SaveChangesAsync(); return ToDto(appointment);
         });
     }
 
@@ -428,10 +460,12 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
             if (appointment.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved) || appointment.StartsAt <= clock.Now)
                 throw Error(409, "Yalnızca gelecekteki bekleyen veya onaylanmış randevular düzenlenebilir.");
             var booking = await ValidateBookingAsync(input, id);
+            var previousStatus = appointment.Status;
             appointment.PetId = booking.Pet.Id; appointment.Pet = booking.Pet; appointment.ServiceId = booking.Service.Id; appointment.Service = booking.Service;
             appointment.VetId = booking.Vet.Id; appointment.Vet = booking.Vet; appointment.StartsAt = booking.Start; appointment.EndsAt = booking.End;
             appointment.DurationMinutes = booking.Service.DurationMinutes; appointment.Fee = booking.Service.Price;
             appointment.Status = AppointmentStatus.Pending; appointment.ExamNote = null;
+            await RecordAppointmentHistoryAsync(appointment, AppointmentHistoryAction.Rescheduled, previousStatus);
             await db.SaveChangesAsync(); return ToDto(appointment);
         });
     }
@@ -464,7 +498,10 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
                 appointment.ExamNote = note.Trim();
             }
             else throw Error(400, "Bu durum geçişine izin verilmiyor.");
-            appointment.Status = status; await db.SaveChangesAsync(); return ToDto(appointment);
+            var previousStatus = appointment.Status;
+            appointment.Status = status;
+            await RecordAppointmentHistoryAsync(appointment, AppointmentHistoryAction.StatusChanged, previousStatus);
+            await db.SaveChangesAsync(); return ToDto(appointment);
         });
     }
 

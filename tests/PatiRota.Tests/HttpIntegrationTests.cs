@@ -588,10 +588,15 @@ public sealed class HttpIntegrationTests
         var saved = Assert.Single(await GetArray(owner, "/api/appointments"), a =>
             a.GetProperty("petId").GetInt32() == petId && a.GetProperty("startsAt").GetString() == args.tarihSaat);
         Assert.Equal("Pending", saved.GetProperty("status").GetString());
+        var historyUrl = $"/api/appointments/{saved.GetProperty("id")}/history";
+        var history = Assert.Single(await GetArray(owner, historyUrl));
+        Assert.Equal("Created", history.GetProperty("action").GetString());
+        Assert.Equal("Uye", history.GetProperty("actorRole").GetString());
         var conflict = await Tool(owner, "randevu_olustur", args);
         Assert.True(ToolError(conflict));
         var foreign = await Tool(owner, "randevu_olustur", new { hayvanId = foreignId, args.hizmetId, args.hekimId, args.tarihSaat });
         Assert.True(ToolError(foreign));
         Assert.Single(await GetArray(owner, "/api/appointments"), a => a.GetProperty("startsAt").GetString() == args.tarihSaat);
+        Assert.Single(await GetArray(owner, historyUrl));
     }
 }

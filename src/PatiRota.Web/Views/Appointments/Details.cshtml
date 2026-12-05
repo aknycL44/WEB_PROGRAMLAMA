@@ -5,15 +5,71 @@
     var ownerOrAdmin = User.IsInRole("Admin") || User.IsInRole("Uye");
     var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3)).DateTime;
     var active = Model.Status is AppointmentStatus.Pending or AppointmentStatus.Approved;
+    var history = (IReadOnlyList<AppointmentHistoryDto>?)ViewBag.History ?? Array.Empty<AppointmentHistoryDto>();
+    string HistoryTitle(AppointmentHistoryDto entry) => entry.Action switch
+    {
+        AppointmentHistoryAction.Created => "Randevu oluşturuldu",
+        AppointmentHistoryAction.Rescheduled => "Randevu yeniden planlandı",
+        _ => entry.Status switch
+        {
+            AppointmentStatus.Approved => "Randevu onaylandı",
+            AppointmentStatus.Rejected => "Randevu reddedildi",
+            AppointmentStatus.Completed => "Muayene tamamlandı",
+            AppointmentStatus.Cancelled => "Randevu iptal edildi",
+            _ => "Randevu durumu değişti"
+        }
+    };
+    string ActorRole(string role) => role switch
+    {
+        "Admin" => "Yönetici", "Veteriner" => "Veteriner hekim", "Uye" => "Hayvan sahibi", _ => "Kullanıcı"
+    };
 }
-<a asp-action="Index" class="back-link">Randevulara dön</a><div class="page-heading"><div><h1>@Model.PetName için @Model.ServiceName</h1><p>Randevu #@Model.Id · @Ui.Date(Model.StartsAt)</p></div><partial name="_Status" model="Model.Status" /></div>
-<div class="detail-grid"><section class="panel"><div class="panel-heading"><h2>Ziyaret bilgileri</h2></div><div class="panel-body pt-0"><dl class="detail-list"><div><dt>Evcil hayvan</dt><dd><a asp-controller="Pets" asp-action="Details" asp-route-id="@Model.PetId">@Model.PetName</a></dd></div><div><dt>Hayvan sahibi</dt><dd>@Model.OwnerName</dd></div><div><dt>Hizmet</dt><dd>@Model.ServiceName</dd></div><div><dt>Veteriner hekim</dt><dd>@Model.VetName</dd></div><div><dt>Tarih</dt><dd>@Ui.Date(Model.StartsAt)</dd></div><div><dt>Saat · Türkiye</dt><dd>@Model.StartsAt.ToString("HH:mm") – @Model.EndsAt.ToString("HH:mm")</dd></div><div><dt>Süre</dt><dd>@Model.DurationMinutes dakika</dd></div><div><dt>Randevu ücreti</dt><dd>@Ui.Money(Model.Fee)</dd></div></dl>
+<a asp-action="Index" class="back-link">Randevulara dön</a><div class="page-heading appointment-detail-heading"><div><h1>@Model.PetName için @Model.ServiceName</h1><p>Randevu #@Model.Id · @Ui.Date(Model.StartsAt)</p></div><partial name="_Status" model="Model.Status" /></div>
+<div class="detail-grid appointment-detail-grid"><section class="panel"><div class="panel-heading"><h2>Ziyaret bilgileri</h2></div><div class="panel-body pt-0"><dl class="detail-list"><div><dt>Evcil hayvan</dt><dd><a asp-controller="Pets" asp-action="Details" asp-route-id="@Model.PetId">@Model.PetName</a></dd></div><div><dt>Hayvan sahibi</dt><dd>@Model.OwnerName</dd></div><div><dt>Hizmet</dt><dd>@Model.ServiceName</dd></div><div><dt>Veteriner hekim</dt><dd>@Model.VetName</dd></div><div><dt>Tarih</dt><dd>@Ui.Date(Model.StartsAt)</dd></div><div><dt>Saat · Türkiye</dt><dd>@Model.StartsAt.ToString("HH:mm") – @Model.EndsAt.ToString("HH:mm")</dd></div><div><dt>Süre</dt><dd>@Model.DurationMinutes dakika</dd></div><div><dt>Randevu ücreti</dt><dd>@Ui.Money(Model.Fee)</dd></div></dl>
     @if (!string.IsNullOrWhiteSpace(Model.ExamNote)) { <h2 class="form-section-title">Muayene notu</h2><div class="clinical-note">@Model.ExamNote</div> }
     @if (ownerOrAdmin && active && Model.StartsAt > now) { <div class="form-actions"><a class="btn btn-primary" asp-action="Edit" asp-route-id="@Model.Id">Randevuyu düzenle</a></div> }
 </div></section><div>
     @if (clinical && Model.Status == AppointmentStatus.Pending) { <section class="panel"><div class="panel-heading"><h2>Talebi değerlendir</h2></div><div class="panel-body pt-0"><p class="text-muted">Randevuyu onaylayın veya uygun değilse reddedin.</p><div class="actions"><form method="post" asp-action="ChangeStatus" asp-route-id="@Model.Id"><input type="hidden" name="status" value="Approved" /><button class="btn btn-primary" type="submit" disabled="@(Model.StartsAt <= now)">Onayla</button></form><form method="post" asp-action="ChangeStatus" asp-route-id="@Model.Id" data-confirm="Randevu talebi reddedilsin mi?"><input type="hidden" name="status" value="Rejected" /><button class="btn btn-outline-danger" type="submit">Reddet</button></form></div></div></section> }
     @if (clinical && Model.Status == AppointmentStatus.Approved) { <section class="panel"><div class="panel-heading"><h2>Muayeneyi tamamla</h2></div><form class="panel-body pt-0" method="post" asp-action="ChangeStatus" asp-route-id="@Model.Id"><input type="hidden" name="status" value="Completed" /><div class="field"><label for="note">Muayene notu</label><textarea id="note" name="note" class="form-control" rows="5" maxlength="5000" required placeholder="Bulgular, uygulamalar ve takip önerileri…"></textarea></div>@if (Model.EndsAt > now) { <p class="field-hint">Muayene, randevu süresi dolduğunda tamamlanabilir.</p> }<button type="submit" class="btn btn-primary" disabled="@(Model.EndsAt > now)">Muayeneyi tamamla</button></form></section> }
     @if (active && Model.StartsAt > now) { <section class="panel mt-4"><div class="panel-heading"><h2>Plan değişikliği</h2></div><div class="panel-body pt-0"><p class="text-muted">Bu ziyaret gerçekleşmeyecekse randevuyu iptal edebilirsiniz.</p><form method="post" asp-action="ChangeStatus" asp-route-id="@Model.Id" data-confirm="Bu randevuyu iptal etmek istiyor musunuz?"><input type="hidden" name="status" value="Cancelled" /><button type="submit" class="btn btn-outline-danger">Randevuyu iptal et</button></form></div></section> }
-    @if (ownerOrAdmin && Model.Status is AppointmentStatus.Pending or AppointmentStatus.Rejected or AppointmentStatus.Cancelled) { <section class="panel mt-4"><div class="panel-body"><p class="text-muted">Bu kayda artık ihtiyacınız yoksa silebilirsiniz.</p><form method="post" asp-action="Delete" asp-route-id="@Model.Id" data-confirm="Randevu kaydı kalıcı olarak silinsin mi?"><button class="btn btn-outline-danger btn-sm" type="submit">Kaydı sil</button></form></div></section> }
+    @if (ownerOrAdmin && Model.Status is AppointmentStatus.Pending or AppointmentStatus.Rejected or AppointmentStatus.Cancelled) { <section class="panel mt-4"><div class="panel-body"><p class="text-muted">Bu kayda artık ihtiyacınız yoksa silebilirsiniz. Randevuyla birlikte işlem geçmişi de kalıcı olarak silinir.</p><form method="post" asp-action="Delete" asp-route-id="@Model.Id" data-confirm="Randevu kaydı ve işlem geçmişi kalıcı olarak silinsin mi?"><button class="btn btn-outline-danger btn-sm" type="submit">Kaydı sil</button></form></div></section> }
     @if (Model.Status == AppointmentStatus.Completed) { <div class="care-note mt-4"><strong>Muayene tamamlandı.</strong>Hekim notları dostunuzun sağlık geçmişinde saklanır.</div> }
 </div></div>
+<section class="panel appointment-history" aria-labelledby="appointment-history-title">
+    <div class="panel-heading"><div><h2 id="appointment-history-title">İşlem geçmişi</h2><p class="appointment-history-intro">En yeni işlem en üstte gösterilir.</p></div></div>
+    <div class="panel-body pt-0">
+        @if (history.Count == 0)
+        {
+            <p class="appointment-history-empty">Bu randevu için kayıtlı işlem geçmişi bulunmuyor.</p>
+            <p class="appointment-history-intro">İşlem geçmişi özelliği eklenmeden önceki değişiklikler burada yer almaz.</p>
+        }
+        else
+        {
+            <ol class="appointment-history-list" role="list">
+                @foreach (var entry in history)
+                {
+                    <li class="appointment-history-entry">
+                        <div class="appointment-history-heading">
+                            <h3>@HistoryTitle(entry)</h3>
+                            <time datetime="@entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture)">@Ui.Date(entry.OccurredAt.DateTime) · @entry.OccurredAt.ToString("HH:mm:ss") · Türkiye</time>
+                        </div>
+                        <p class="appointment-history-actor"><strong>@entry.ActorName</strong> · @ActorRole(entry.ActorRole)</p>
+                        <div class="appointment-history-status">
+                            @if (entry.PreviousStatus.HasValue)
+                            {
+                                <span>Önce: @Ui.Status(entry.PreviousStatus.Value)</span>
+                            }
+                            <span>İşlem sonrası: <strong>@Ui.Status(entry.Status)</strong></span>
+                        </div>
+                        <dl class="appointment-history-snapshot">
+                            <div><dt>Evcil hayvan</dt><dd>@entry.PetName</dd></div>
+                            <div><dt>Hizmet</dt><dd>@entry.ServiceName</dd></div>
+                            <div><dt>Veteriner hekim</dt><dd>@entry.VetName</dd></div>
+                            <div><dt>Randevu zamanı · Türkiye</dt><dd>@Ui.Date(entry.StartsAt) · @entry.StartsAt.ToString("HH:mm") – @entry.EndsAt.ToString("HH:mm")</dd></div>
+                        </dl>
+                    </li>
+                }
+            </ol>
+        }
+    </div>
+</section>
