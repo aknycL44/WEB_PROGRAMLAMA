@@ -581,6 +581,47 @@ MCP sunucusunda altı araç bulunur. `saglik_ozeti`, giriş yapılan Deniz hesab
 | MVC, REST, MCP aynı iş kuralları | Üçü de `ClinicService` çağırır |
 | Yetkilendirilmiş MCP ve veri sahipliği | Bearer kimliği ve servis sorgu filtreleri |
 
+### 7 Aralık 2026 uygunluk kontrolü
+
+Paylaşılan 2026–2027 Güz proje şartnamesi, `7f75daf` sürümündeki kaynak kod ve mevcut test sonuçlarıyla karşılaştırıldı. İncelenen zorunlu teknik maddelerde eksik bulunmadı. Son otomatik çalıştırma **5 Aralık 2026 tarihinde 112/112 başarılıdır**; bu incelemede uygulama kodu değiştirilmedi ve testler yeniden çalıştırılmadı.
+
+| Kontrol | Kod veya teslim kanıtı |
+| --- | --- |
+| .NET 10 MVC, EF Core, SQLite, Identity ve resmî MCP paketi | [Proje bağımlılıkları](src/PatiRota.Web/PatiRota.Web.csproj), [uygulama yapılandırması](src/PatiRota.Web/Program.cs) |
+| Hizmet, hekim, hayvan, aşı ve randevu CRUD; Admin yönetimi | [MVC controller'ları](src/PatiRota.Web/Controllers/ClinicControllers.cs), [servis kuralları](src/PatiRota.Web/Services/ClinicService.cs) |
+| İstemci ve sunucu doğrulaması | [Giriş modelleri](src/PatiRota.Web/Contracts/ClinicContracts.cs), [form doğrulama betikleri](src/PatiRota.Web/Views/Shared/_ValidationScriptsPartial.cshtml), [istemci kuralları](src/PatiRota.Web/wwwroot/js/site.js) |
+| Üye kaydı, üç rol ve şartnamedeki Admin hesabı | [Hesap işlemleri](src/PatiRota.Web/Controllers/AccountController.cs), [başlangıç hesapları](src/PatiRota.Web/Data/SeedData.cs) |
+| Sahiplik, hizmet süresi, müsaitlik, onay/red ve muayene notu | [İş kuralları testleri](tests/PatiRota.Tests/ClinicRulesTests.cs), [uygun saat testleri](tests/PatiRota.Tests/SlotAvailabilityTests.cs) |
+| Gerçek ekranlarda REST kullanımı, LINQ filtreleri, DTO ve HTTP durumları | [API controller](src/PatiRota.Web/Controllers/ApiController.cs), [ekranların API çağrıları](src/PatiRota.Web/wwwroot/js/site.js), [HTTP testleri](tests/PatiRota.Tests/HttpIntegrationTests.cs) |
+| En az üç MCP aracı, veri yazma, ortak servis ve yetkilendirme | [Altı MCP aracı](src/PatiRota.Web/Mcp/ClinicTools.cs), [Bearer korumalı MCP ucu](src/PatiRota.Web/Program.cs) |
+| Rapor, öğrenci bilgileri, ER diyagramı, API örneği ve MCP istemci görselleri | Bu README ve Git'te bulunan 17 bağlantılı ekran görüntüsü |
+| Herkese açık GitHub deposu | [WEB_PROGRAMLAMA](https://github.com/aknycL44/WEB_PROGRAMLAMA), 7 Aralık 2026 tarihinde `public` olarak doğrulandı |
+| Üç satırlık teslim dosyası | [teslim.txt](teslim.txt): öğrenci numarası, ad soyad ve depo adresi |
+
+Tek klinik kullanılması şartnamede kabul edilir; bu nedenle ayrıca Klinik oluşturma/silme ekranı gerekmez. Fotoğraf yükleme isteğe bağlıdır. İlişkili sağlık kayıtları olan bir varlığın silinmesinin engellenmesi, mevcut CRUD işlemlerinin veri bütünlüğü kuralıdır. `sau` ve `Pati123!` örnek hesap parolalarıdır; bağlantı dizesi parolası veya haricî API anahtarı değildir. Kullanıcı parolaları Identity tarafından hash olarak saklanır; yerel veritabanı ve gizli ayarlar Git dışındadır.
+
+**Tamamlanmayı bekleyen teslim koşulları:**
+
+- **10 farklı gün koşulu henüz tamamlanmadı.** Aynı gün yapılan birden fazla commit gün sayısını artırmaz. Güncel sayım aşağıdaki komutla yapılabilir.
+- İlk commit'te [README bulunuyor](https://github.com/aknycL44/WEB_PROGRAMLAMA/blob/3f9a994/README.md); açıklaması yalnızca ders projesi olduğunu söylüyor. Veteriner sistemi tanıtımı sonraki commit'lerde eklenmiştir. İlk açıklamanın ayrıntı düzeyi öğretim elemanının değerlendirmesine bağlıdır; Git geçmişi değiştirilmemiştir.
+- `teslim.txt` hazırdır; SABİS'e yüklenmiş olduğu veya son teslim tarihi bu kod incelemesiyle doğrulanamaz. Son teslimden önce dosya ve GitHub bağlantısı SABİS üzerinde kontrol edilmelidir.
+- Yüz yüze sunum, kodu açıklayabilme ve özgünlük değerlendirmesi otomatik testlerle doğrulanamaz. Şartnamedeki bu koşullar ayrıca yerine getirilmelidir.
+
+PowerShell ile mevcut dalın commit sayısını ve Türkiye saatine göre farklı geliştirme günlerini kontrol etme:
+
+```powershell
+$projectCommitDates = @(git log --format="%aI")
+$projectDays = @($projectCommitDates | ForEach-Object {
+    ([DateTimeOffset]::Parse($_)).ToOffset([TimeSpan]::FromHours(3)).ToString("yyyy-MM-dd")
+} | Sort-Object -Unique)
+[pscustomobject]@{
+    CommitSayisi = $projectCommitDates.Count
+    FarkliGun = $projectDays.Count
+    KalanGun = [Math]::Max(0, 10 - $projectDays.Count)
+}
+$projectDays
+```
+
 ## Teslim ve sunum
 
 `teslim.txt` dosyası şartnamedeki üç satırlık SABİS biçimindedir. Rapor bu `README.md` dosyasıdır; ayrı bir rapor dosyası gerekmez.
