@@ -51,6 +51,58 @@ public sealed class AccountController(UserManager<ApplicationUser> users, SignIn
     [HttpGet, Authorize]
     public IActionResult Token() => View();
 
+    [HttpGet, Authorize(Policy = "WebAccount")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult ChangePassword() => View(new ChangePasswordInput());
+
+    [HttpPost, Authorize(Policy = "WebAccount"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ChangePassword(ChangePasswordInput input)
+    {
+        if (!ModelState.IsValid) return PasswordForm();
+        // Only the current web session selects the account; posted user IDs are not accepted.
+        var user = await users.GetUserAsync(User);
+        if (user is null)
+        {
+            await signIn.SignOutAsync();
+            return RedirectToAction(nameof(Login));
+        }
+        var check = await signIn.CheckPasswordSignInAsync(user, input.CurrentPassword, lockoutOnFailure: true);
+        if (check.IsLockedOut)
+        {
+            await signIn.SignOutAsync();
+            TempData["Error"] = "Çok fazla hatalı şifre denemesi yapıldı. 5 dakika sonra tekrar giriş yapın.";
+            return RedirectToAction(nameof(Login));
+        }
+        if (!check.Succeeded)
+        {
+            ModelState.AddModelError(nameof(input.CurrentPassword), "Mevcut şifreniz doğrulanamadı.");
+            return PasswordForm();
+        }
+        if (input.CurrentPassword == input.NewPassword)
+        {
+            ModelState.AddModelError(nameof(input.NewPassword), "Yeni şifreniz mevcut şifrenizden farklı olmalıdır.");
+            return PasswordForm();
+        }
+        var result = await users.ChangePasswordAsync(user, input.CurrentPassword, input.NewPassword);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors) ModelState.AddModelError("", TranslateError(error));
+            return PasswordForm();
+        }
+        await signIn.RefreshSignInAsync(user);
+        TempData["Success"] = "Şifreniz değiştirildi. Bir sonraki girişinizde yeni şifrenizi kullanın.";
+        return RedirectToAction(nameof(ChangePassword));
+    }
+
+    private ViewResult PasswordForm()
+    {
+        // Retain validation messages without returning submitted secrets in the HTML.
+        foreach (var field in new[] { nameof(ChangePasswordInput.CurrentPassword), nameof(ChangePasswordInput.NewPassword), nameof(ChangePasswordInput.ConfirmPassword) })
+            ModelState.SetModelValue(field, null, null);
+        return View("ChangePassword", new ChangePasswordInput());
+    }
+
     [HttpGet, Authorize(Roles = AppRoles.Admin)]
     public IActionResult CreateVeterinarian() => View(new RegisterInput());
 
@@ -95,6 +147,7 @@ public sealed class AccountController(UserManager<ApplicationUser> users, SignIn
         "PasswordRequiresDigit" => "Şifreniz en az bir rakam içermelidir.",
         "PasswordRequiresUpper" => "Şifreniz en az bir büyük harf içermelidir.",
         "PasswordRequiresLower" => "Şifreniz en az bir küçük harf içermelidir.",
+        "PasswordMismatch" => "Mevcut şifreniz doğrulanamadı.",
         _ => "Bilgilerinizi kontrol ederek tekrar deneyin."
     };
 }

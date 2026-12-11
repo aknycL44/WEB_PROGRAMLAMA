@@ -1,6 +1,7 @@
 @{
     var signedIn = User.Identity?.IsAuthenticated == true;
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var changePasswordActive = controller == "Account" && ViewContext.RouteData.Values["action"]?.ToString() == "ChangePassword";
     var role = User.IsInRole("Admin") ? "Klinik yöneticisi" : User.IsInRole("Veteriner") ? "Veteriner hekim" : "Hayvan sahibi";
     var displayName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? "Pati dostu";
     if (string.IsNullOrWhiteSpace(displayName)) displayName = "Pati dostu";
@@ -44,6 +45,7 @@
                 <a class="@Active("Vaccinations")" asp-controller="Vaccinations" asp-action="Index"><svg class="icon"><use href="#i-heart" /></svg>Aşı takvimi</a>
                 <a class="@Active("Services")" asp-controller="Services" asp-action="Index"><svg class="icon"><use href="#i-medical" /></svg>Hizmetler</a>
                 <a class="@Active("Vets")" asp-controller="Vets" asp-action="Index"><svg class="icon"><use href="#i-user" /></svg>Hekimlerimiz</a>
+                <a class="@(changePasswordActive ? "nav-item active" : "nav-item")" asp-controller="Account" asp-action="ChangePassword" aria-current="@(changePasswordActive ? "page" : null)"><svg class="icon"><use href="#i-key" /></svg>Şifre değiştir</a>
                 @if (User.IsInRole("Admin"))
                 {
                     <span class="nav-section">YÖNETİM</span>

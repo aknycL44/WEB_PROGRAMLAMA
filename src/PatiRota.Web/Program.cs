@@ -60,7 +60,8 @@ builder.Services.AddAuthentication(o =>
     o.ForwardDefaultSelector = context => context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
         ? IdentityConstants.BearerScheme : IdentityConstants.ApplicationScheme;
 }).AddBearerToken(IdentityConstants.BearerScheme, o => o.BearerTokenExpiration = TimeSpan.FromHours(1));
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o => o.AddPolicy("WebAccount", policy =>
+    policy.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireAuthenticatedUser()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClinicClock>();

@@ -35,7 +35,7 @@ Migration araçlarını kullanmak için `dotnet tool restore` çalıştırın. Y
 
 ### Örnek hesaplar
 
-Bu hesaplar yalnızca geliştirme/sunum verileridir. `sau`, şartnamede istenen yönetici hesabına özel başlangıç parolasıdır; yeni üyeliklerde güçlü parola doğrulaması uygulanır.
+Bu hesaplar yalnızca geliştirme/sunum verileridir. `sau`, şartnamede istenen yönetici hesabına özel ilk oluşturma parolasıdır; yeni üyeliklerde ve şifre değiştirirken güçlü parola doğrulaması uygulanır. Başlangıç verileri mevcut bir kullanıcının parolasını sıfırlamaz; kullanıcı şifresini değiştirdikten sonra uygulamayı yeniden başlatmak eski parolayı geri getirmez.
 
 | Rol | E-posta | Parola |
 | --- | --- | --- |
@@ -58,6 +58,7 @@ Bu hesaplar yalnızca geliştirme/sunum verileridir. `sau`, şartnamede istenen 
 | Aşı kaydı oluşturma/düzenleme/silme | Tümü | Onaylı/tamamlanmış kendi randevularıyla ilişkili hastalar | Yok |
 | Aşı geçmişi okuma | Tümü | İlişkili hastalar | Kendi hayvanları |
 | Ciro raporu | Var | Yok | Yok |
+| Kendi şifresini değiştirme | Var | Var | Var |
 
 Kimlik denetimi sadece menü gizlemekten oluşmaz. Veri sorguları oturumdaki kullanıcının kimliği ve rolüyle sınırlandırılır. Başka üyeye ait kaydın URL'deki `id` değerini kullanmak kaydı açmaz. Yetki dışı tekil kayıtlar `404`, rolün yapamayacağı işlemler `403` ile sonuçlanır.
 
@@ -68,6 +69,14 @@ Sağlık profili, yazdırma görünümü, REST API ve `saglik_ozeti` MCP aracı 
 Randevu listesinde durum, gün, hayvan, hizmet ve hekim filtreleri birlikte kullanılabilir. Sonuçlar sunucuda sayfalara ayrılır; önceki/sonraki sayfa bağlantıları filtreleri ve sayfa boyutunu korur. **Filtrele** ilk sayfadan başlar, **Temizle** varsayılan listeyi açar. Ekranda toplam kayıt sayısı ve gösterilen kayıt aralığı yer alır; eşleşme olmadığında boş sonuç mesajı gösterilir.
 
 Filtre seçenekleri kullanıcının görebildiği randevu geçmişinden oluşturulur: üye kendi hayvanlarının, veteriner kendi randevularının, Admin tüm randevuların seçeneklerini görür. Pasif hizmet ve hekimlerle yapılmış eski randevular da filtrelenebilir. Veteriner, kendi iptal/reddedilmiş randevusunu geçmişte bulabilir; bu kayıt tek başına hastanın sağlık profiline veya aşılarına erişim sağlamaz.
+
+### Şifre değiştirme
+
+Giriş yapan Admin, Veteriner ve Üye, menüdeki **Şifre değiştir** bağlantısıyla `/Account/ChangePassword` ekranını açabilir. Mevcut şifre doğrulanır; yeni şifre ve tekrarı aynı olmalıdır. Yeni şifre 8–100 karakter uzunluğunda, büyük harf, küçük harf, rakam ve özel karakter içermeli ve mevcut şifreden farklı olmalıdır. İstemci doğrulamasına ek olarak sunucuda model ve Identity doğrulamaları uygulanır.
+
+Bu ekran yalnızca web oturum çereziyle çalışır; REST/MCP bearer belirteci tek başına erişim sağlamaz. Değiştirilecek hesap giriş yapan kullanıcıdan alınır, gönderilen kullanıcı kimliği veya rol alanları hesabı ve yetkileri değiştiremez. Form CSRF korumasına sahiptir. Mevcut şifre beş kez yanlış girildiğinde hesap beş dakika kilitlenir ve web oturumu kapatılır. Hatalı formda şifre alanları boşaltılır; gönderilen şifreler yanıtta tekrar gösterilmez ve sayfa `no-store` başlığıyla sunulur.
+
+Başarılı değişiklikte açık web oturumu `RefreshSignInAsync` ile yenilenir ve **Beni hatırla** tercihi korunur. Diğer tarayıcı oturumları bir sonraki güvenlik damgası kontrolünde yeniden giriş ister; Identity'nin varsayılan kontrol aralığı 30 dakikadır. Daha önce verilmiş REST/MCP bearer belirteçleri anında iptal edilmez; oluşturuldukları andan itibaren bir saatlik geçerlilik sürelerini korur. Oturum davranışı, ASP.NET Core Identity'nin [oturum yenileme uygulaması](https://github.com/dotnet/aspnetcore/blob/v10.0.7/src/Identity/Core/src/SignInManager.cs) ve [güvenlik damgası kontrol aralığı](https://github.com/dotnet/aspnetcore/blob/v10.0.7/src/Identity/Core/src/SecurityStampValidatorOptions.cs) ile uyumludur.
 
 ### Randevu işlem geçmişi
 
@@ -116,6 +125,7 @@ tests/PatiRota.Tests/
   ReportFilterTests.cs  Hizmet/tarih filtreleri ve kayıtlı ücretlerden gelir hesabı
   ReportCsvExporterTests.cs  CSV hücreleri, Türkçe biçim ve formül benzeri metinler
   HttpIntegrationTests.cs  Gerçek HTTP hattında Identity, REST, CSRF ve MCP testleri
+  PasswordChangeTests.cs  Şifre değiştirme, oturum yenileme, kilitleme ve hesap yetkileri
 README.md           Proje raporu
 teslim.txt          SABİS'e yüklenecek üç satırlık dosya
 ```
@@ -451,7 +461,9 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-5 Aralık 2026 tarihindeki son test sonucu **112/112 başarılı**: 78 servis/veritabanı testi, 13 CSV biçim testi, 20 HTTP/MCP entegrasyon testi ve 1 migration testi.
+7 Aralık 2026 tarihindeki son otomatik test sonucu **119/119 başarılı**: 78 servis/veritabanı testi, 13 CSV biçim testi, 27 HTTP/MCP entegrasyon testi ve 1 migration testi.
+
+11 Aralık 2026 tarihinde şifre değiştirme Chrome'da doğrulandı: uyuşmayan şifre tekrarı istemcide gönderimi engelledi; yanlış mevcut şifre ve yetersiz yeni şifre sunucuda reddedildi, şifre alanları boşaltıldı. Başarılı değişiklikten sonra oturum ve **Beni hatırla** tercihi korundu; eski şifreyle API girişi `401`, yeni şifreyle giriş `200` döndürdü. Menüde etkin sayfa doğru gösterildi; 390 piksel mobil görünümde yatay taşma ve JavaScript hatası görülmedi. Kontrol ayrı bir deneme veritabanında yapıldı; kullanılan deneme hesabının şifresi geri alındı ve asıl yerel veritabanındaki hesaplar değiştirilmedi.
 
 5 Aralık 2026 tarihinde işlem geçmişi Chrome'da kontrol edildi: MVC formundan oluşturma, düzenleme ve iptal; API üzerinden hekim onayı; eski/yeni randevu saatlerinin korunması ve olayların sırası doğrulandı. Önceden oluşturulmuş örnek randevularda geçmişin boş olduğu görüldü. 390 piksel mobil görünümde ve 200 karakterlik kesintisiz deneme adında sayfa yatay taşması, JavaScript hatası oluşmadı. Geçici randevu API üzerinden `204` ile silindi; ardından geçmiş ucu `404` döndürdü.
 
@@ -475,6 +487,8 @@ dotnet test PatiRota.sln --no-build
 Servis entegrasyon testleri geçici, gerçek SQLite dosyaları oluşturur ve İstanbul saatini denetlenebilir bir `TimeProvider` üzerinden sabitler. EF InMemory yerine SQLite kullanılması transaction ve eşzamanlılık davranışını da sınar.
 
 Test kapsamı: başka kullanıcının kaydına erişim/değişiklik, sahte OwnerId, aşı yazma yetkisi, hizmetin tam süresinin çakışma hesabına katılması, aynı hayvanın iki hekimle çakışması, eşzamanlı rezervasyon, hizmet süre/ücret kopyası, klinik/hekimin müsaitliği, onay yetkisi, yeniden planlama, tamamlamanın ön koşulları ve ilişkili sağlık geçmişinin korunması. HTTP entegrasyon testleri ayrıca gerçek Identity belirteci, API durum kodları, DTO biçimi, çerezli istekte CSRF engeli, MCP araç keşfi ve MCP üzerinden randevu yazma/çakışma denetimini kapsar.
+
+`PasswordChangeTests.cs` içindeki yedi HTTP testi, üç rolün kendi şifresini değiştirmesini, eski şifrenin artık kabul edilmemesini, yeni şifreyle girişi, parola özeti ve güvenlik damgasının değişmesini ve **Beni hatırla** tercihinin korunmasını sınar. Yetkisiz/bearer erişimi, CSRF, sahte kullanıcı kimliği ve rol alanları, geçersiz/yetersiz/aynı şifre, şifrelerin yanıta taşınmaması, `no-store` başlığı ve beş yanlış mevcut şifreden sonra kilitleme/çıkış da denetlenir.
 
 Saat sorgusu testleri, başka hekimdeki hayvan çakışmalarını, bitişik saatlerin serbest kalmasını, düzenlenen kaydın kendi saatini engellememesini ve başka bir hayvana geçişi kapsar. Başka kullanıcıya ait veya bulunmayan kimlikler, geçmiş/sonlanmış randevular ve veterinerin yeniden planlama yetkisi de sınanır. REST ve MCP üzerinden hayvan filtresinin aynı sonucu üretmesi doğrulanır.
 
@@ -538,6 +552,12 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 
 ![Hizmet filtresi ve CSV indirme düğmesi bulunan yönetici raporu](docs/screenshots/rapor-csv.png)
 
+### Şifre değiştirme
+
+Üç rol de mevcut şifresini doğrulayarak kendi şifresini değiştirebilir. Görseller 11 Aralık 2026 tarihindeki tarayıcı kontrolünde alınmıştır.
+
+![Mevcut şifre, yeni şifre ve tekrar alanlarıyla şifre değiştirme ekranı](docs/screenshots/sifre-degistirme.png)
+
 ### Mobil görünüm
 
 <img src="docs/screenshots/mobil.png" alt="PatiRota mobil pano" width="390" />
@@ -551,6 +571,8 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 <img src="docs/screenshots/randevu-arama-mobil.png" alt="Randevu filtreleri ve sayfalamanın mobil görünümü" width="390" />
 
 <img src="docs/screenshots/randevu-gecmisi-mobil.png" alt="İşlem zamanları ve randevu bilgileriyle mobil işlem geçmişi" width="390" />
+
+<img src="docs/screenshots/sifre-degistirme-mobil.png" alt="Şifre değiştirme formunun mobil görünümü" width="390" />
 
 ### MCP istemcisinden gerçek araç çağrısı
 
