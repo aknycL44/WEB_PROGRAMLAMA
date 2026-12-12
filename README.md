@@ -70,6 +70,14 @@ Randevu listesinde durum, gün, hayvan, hizmet ve hekim filtreleri birlikte kull
 
 Filtre seçenekleri kullanıcının görebildiği randevu geçmişinden oluşturulur: üye kendi hayvanlarının, veteriner kendi randevularının, Admin tüm randevuların seçeneklerini görür. Pasif hizmet ve hekimlerle yapılmış eski randevular da filtrelenebilir. Veteriner, kendi iptal/reddedilmiş randevusunu geçmişte bulabilir; bu kayıt tek başına hastanın sağlık profiline veya aşılarına erişim sağlamaz.
 
+### Hasta kayıtlarında tarih kontrolü
+
+Doğum tarihi, kayıtlı bir aşının uygulama gününden veya onaylı ya da tamamlanmış bir randevunun gününden sonraya taşınamaz. Aynı gün geçerlidir. İptal edilen ve reddedilen randevular bu düzenlemeyi engellemez. Çelişki olduğunda form hatayı gösterir, REST API `409` döndürür ve hastanın diğer bilgilerinde de değişiklik yapılmaz.
+
+Hekim muayene notunu sonradan girebildiği için sistem randevu tamamlanırken de doğum tarihini kontrol eder. Eski bir randevu hastanın doğumundan önce görünüyorsa önce hasta kaydı düzeltilmelidir. Başarısız işlem muayene notunu, randevu durumunu ve işlem geçmişini değiştirmez.
+
+Aşı formunda sonraki doz tarihi isteğe bağlıdır. Girildiğinde uygulama gününden sonra olmalıdır. Klinik ayarlarında en az bir çalışma günü seçilmeli ve kapanış saati açılış saatinden sonra olmalıdır. Tarayıcı bu kurallara uymayan formu göndermeden önce uyarır. Sunucu da aynı kuralları denetler.
+
 ### Şifre değiştirme
 
 Giriş yapan Admin, Veteriner ve Üye, menüdeki **Şifre değiştir** bağlantısıyla `/Account/ChangePassword` ekranını açabilir. Mevcut şifre doğrulanır; yeni şifre ve tekrarı aynı olmalıdır. Yeni şifre 8–100 karakter uzunluğunda, büyük harf, küçük harf, rakam ve özel karakter içermeli ve mevcut şifreden farklı olmalıdır. İstemci doğrulamasına ek olarak sunucuda model ve Identity doğrulamaları uygulanır.
@@ -93,6 +101,7 @@ Bu özellikten önceki randevular için geriye dönük işlem kaydı üretilmez;
 - Yeni talep `Pending` (**Bekliyor**) durumundadır. İlgili veteriner veya Admin onaylayabilir ya da reddedebilir.
 - Randevu hem klinik çalışma gün/saatlerine hem seçilen hekimin müsaitlik aralığına tamamen sığmalıdır. Hekim seçilen hizmeti sunmalıdır.
 - Geçmiş zamana randevu alınamaz. Randevunun başlangıç/bitiş saatleri **Europe/Istanbul** yerel saatidir; bu alanlara `Z` veya başka saat dilimi eklenmez. İşlem geçmişinin `occurredAt` alanı ise saat dilimini açıkça içerir.
+- Uygun saat arama, randevu oluşturma ve yeniden planlama için son tarih İstanbul takviminde bugünden bir yıl sonrasıdır. O günün tüm uygun saatleri seçilebilir. Sonraki gün için API `400` döndürür.
 - Çakışma hesabı yalnızca başlangıç saatini karşılaştırmaz: `yeniBaşlangıç < mevcutBitiş && yeniBitiş > mevcutBaşlangıç`. Aynı hayvanın farklı hekimlerle eşzamanlı randevusu da engellenir.
 - Uygun saat listesi, seçilen hayvanın başka hekimlerdeki randevularını da dikkate alır. Hayvan değiştirildiğinde liste yenilenir. Düzenleme ekranında yalnızca düzenlenen yetkili kayıt hesaptan çıkarılır; mevcut saat diğer kurallara uygunsa tekrar seçilebilir. Hayvan ve randevu kimlikleri bu sorguda da sahiplik denetiminden geçer.
 - Hizmet süresi ve ücret randevuya kopyalanır. Sonradan hizmet fiyatını değiştirmek önceki randevunun ücretini değiştirmez.
@@ -115,6 +124,8 @@ src/PatiRota.Web/
   wwwroot/         Yerel Bootstrap, jQuery, CSS ve JavaScript
 tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
+  ServiceConsistencyTests.cs  Doğum tarihi, muayene tamamlama ve bir yıllık randevu sınırı
+  ConsistencyHttpTests.cs  Çelişkili hasta güncellemelerinde MVC ve REST davranışı
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
   AppointmentSearchTests.cs  Randevu filtreleri, sayfalama ve yetkili tarihçe seçenekleri
   AppointmentHistoryTests.cs  İşlem geçmişi, yeniden atama yetkileri ve atomik kayıt
@@ -461,7 +472,11 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-7 Aralık 2026 tarihindeki son otomatik test sonucu **119/119 başarılı**: 78 servis/veritabanı testi, 13 CSV biçim testi, 27 HTTP/MCP entegrasyon testi ve 1 migration testi.
+12 Aralık 2026 tarihinde **138 testin tamamı geçti**. Bunların 94'ü servis ve veritabanı, 13'ü CSV biçimi, 30'u HTTP/MCP entegrasyonu ve biri migration testidir.
+
+Yeni 19 test, hasta bilgilerinin çelişkili bir düzenlemede korunmasını, yetki sınırlarını, muayene notunun sonradan girilmesini ve bir yıllık randevu sınırını kapsar. Normal yıl ve artık yıl örneklerinde son günün son uygun saati kaydedilebildi. Sınırın ertesi günü hem saat sorgusu hem kayıt isteği reddedildi.
+
+Chrome'da 15 form doğrulama senaryosu geçti. Ayrıca ayrı bir deneme veritabanında klinik ve aşı formlarının hatalı değerleri göndermediği, düzeltme sonrası kaydedilebildiği ve doğum tarihi çelişkisinde hasta bilgilerinin korunduğu doğrulandı. Mobil görünümde (390 piksel) hata mesajı yatay taşma yapmadı. Bir yıl sonraki 12 Aralık 2027 pazar gününe deneme kliniğinde hekim çalışma aralığı eklendi ve formdan son uygun saat olan 17.30'a randevu alındı.
 
 11 Aralık 2026 tarihinde şifre değiştirme Chrome'da doğrulandı: uyuşmayan şifre tekrarı istemcide gönderimi engelledi; yanlış mevcut şifre ve yetersiz yeni şifre sunucuda reddedildi, şifre alanları boşaltıldı. Başarılı değişiklikten sonra oturum ve **Beni hatırla** tercihi korundu; eski şifreyle API girişi `401`, yeni şifreyle giriş `200` döndürdü. Menüde etkin sayfa doğru gösterildi; 390 piksel mobil görünümde yatay taşma ve JavaScript hatası görülmedi. Kontrol ayrı bir deneme veritabanında yapıldı; kullanılan deneme hesabının şifresi geri alındı ve asıl yerel veritabanındaki hesaplar değiştirilmedi.
 
@@ -518,6 +533,10 @@ Hayvan ve sonraki doz dönemi birlikte filtrelenebilir; seçili filtreler sonuç
 
 ![Yaklaşan dozlara göre filtrelenmiş aşı takvimi](docs/screenshots/asi-takvimi.png)
 
+### Doğum tarihi kontrolü
+
+![Kayıtlı aşıdan sonraki bir doğum tarihi girildiğinde gösterilen uyarı](docs/screenshots/dogum-tarihi-kontrolu.png)
+
 ### Yazdırılabilir sağlık özeti
 
 ![Hasta bilgileri, tamamlanan muayeneler ve aşı geçmişi](docs/screenshots/saglik-ozeti.png)
@@ -563,6 +582,8 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 <img src="docs/screenshots/mobil.png" alt="PatiRota mobil pano" width="390" />
 
 <img src="docs/screenshots/asi-takvimi-mobil.png" alt="Aşı takviminin mobil dönem filtresi" width="390" />
+
+<img src="docs/screenshots/dogum-tarihi-kontrolu-mobil.png" alt="Hasta düzenleme formunda doğum tarihi uyarısı" width="390" />
 
 <img src="docs/screenshots/rapor-mobil.png" alt="Mobil hizmet filtresi ve CSV indirme görünümü" width="390" />
 

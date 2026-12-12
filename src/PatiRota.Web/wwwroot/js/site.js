@@ -146,17 +146,30 @@
         vetForm.addEventListener("input", () => vetForm.querySelectorAll("input").forEach(input => input.setCustomValidity("")));
     }
 
-    const given = document.getElementById("GivenOn"), next = document.getElementById("NextDueOn");
+    // jQuery Validation sets novalidate, so custom field errors must also stop submission.
+    function validateTogether(fields, target, message) {
+        const update = () => target.setCustomValidity(message());
+        fields.forEach(field => field.addEventListener("change", update));
+        target.form.addEventListener("submit", event => {
+            update();
+            if (!event.defaultPrevented && !target.reportValidity()) event.preventDefault();
+        });
+        update();
+    }
+
     const days = [...document.querySelectorAll("input[name='OpenDays']")];
     if (days.length) {
-        const validateDays = () => days[0].setCustomValidity(days.some(day => day.checked) ? "" : "En az bir çalışma günü seçin.");
-        days.forEach(day => day.addEventListener("change", validateDays));
-        days[0].form.addEventListener("submit", validateDays);
+        validateTogether(days, days[0], () => days.some(day => day.checked) ? "" : "En az bir çalışma günü seçin.");
     }
+    const given = document.getElementById("GivenOn"), next = document.getElementById("NextDueOn");
     if (given && next) {
-        const validateDates = () => next.setCustomValidity(next.value && next.value <= given.value ? "Sonraki doz tarihi uygulama tarihinden sonra olmalıdır." : "");
-        given.addEventListener("change", validateDates);
-        next.addEventListener("change", validateDates);
+        validateTogether([given, next], next, () => given.value && next.value && next.value <= given.value
+            ? "Sonraki doz tarihi uygulama tarihinden sonra olmalıdır." : "");
+    }
+    const opening = document.getElementById("OpeningTime"), closing = document.getElementById("ClosingTime");
+    if (opening && closing) {
+        validateTogether([opening, closing], closing, () => opening.value && closing.value && closing.value <= opening.value
+            ? "Kapanış saati açılış saatinden sonra olmalıdır." : "");
     }
 
     const reportForm = document.getElementById("report-filter");

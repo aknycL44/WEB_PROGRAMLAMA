@@ -220,6 +220,16 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
             var owner = await UsersInRole(AppRoles.Uye).SingleOrDefaultAsync(x => x.Id == ownerId) ?? throw Error(400, "Geçerli bir hayvan sahibi seçin.");
             if (id.HasValue && pet.OwnerId != ownerId && (await db.Appointments.AnyAsync(x => x.PetId == id) || await db.Vaccinations.AnyAsync(x => x.PetId == id)))
                 throw Error(409, "Sağlık kaydı olan evcil hayvanın sahibi değiştirilemez.");
+            if (id.HasValue && pet.BirthDate != input.BirthDate)
+            {
+                if (await db.Vaccinations.AnyAsync(x => x.PetId == id && x.GivenOn < input.BirthDate))
+                    throw Error(409, "Doğum tarihi, kayıtlı bir aşının yapıldığı tarihten sonra olamaz.");
+                var birthDayStart = input.BirthDate.ToDateTime(TimeOnly.MinValue);
+                // An approved visit can still be completed after the owner edits the pet.
+                if (await db.Appointments.AnyAsync(x => x.PetId == id && x.StartsAt < birthDayStart &&
+                    (x.Status == AppointmentStatus.Approved || x.Status == AppointmentStatus.Completed)))
+                    throw Error(409, "Doğum tarihi, onaylı bir randevudan veya tamamlanmış bir muayeneden sonra olamaz.");
+            }
             if (!id.HasValue) db.Pets.Add(pet);
             pet.OwnerId = ownerId; pet.Owner = owner; pet.Name = input.Name.Trim(); pet.Species = input.Species.Trim(); pet.Breed = input.Breed.Trim();
             pet.BirthDate = input.BirthDate; pet.Weight = decimal.Round(input.Weight, 2);
@@ -415,12 +425,20 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
     private static bool Fits(DateTime start, DateTime end, DayOfWeek day, TimeOnly opens, TimeOnly closes) =>
         start.DayOfWeek == day && start.Date == end.Date && TimeOnly.FromDateTime(start) >= opens && TimeOnly.FromDateTime(end) <= closes;
 
+    private void ValidateBookingDate(DateOnly date)
+    {
+        var today = clock.Today;
+        if (date < today || date > today.AddYears(1))
+            throw Error(400, "Bugün ile bir yıl sonrası arasında bir tarih seçin.");
+    }
+
     private async Task<(Pet Pet, ClinicServiceEntity Service, Veterinarian Vet, DateTime Start, DateTime End)> ValidateBookingAsync(AppointmentInput input, int? excludingId = null)
     {
         if (!IsAdmin && !User.IsInRole(AppRoles.Uye)) throw Error(403, "Randevuyu hayvan sahibi veya yönetici oluşturabilir.");
         Validate(input);
         if (input.StartsAt.Kind != DateTimeKind.Unspecified) throw Error(400, "Randevu saatini Türkiye yerel saati olarak, saat dilimi eki olmadan gönderin.");
-        if (input.StartsAt <= clock.Now || input.StartsAt > clock.Now.AddYears(1)) throw Error(400, "Randevu tarihi gelecekte ve en fazla bir yıl içinde olmalıdır.");
+        ValidateBookingDate(DateOnly.FromDateTime(input.StartsAt));
+        if (input.StartsAt <= clock.Now) throw Error(400, "Randevu saati gelecekte olmalıdır.");
         if (input.StartsAt.Ticks % TimeSpan.TicksPerMinute != 0) throw Error(400, "Randevu saatini dakika hassasiyetinde girin.");
         var pet = await VisiblePets().Include(x => x.Owner).SingleOrDefaultAsync(x => x.Id == input.PetId) ?? throw Error(404, "Evcil hayvan bulunamadı.");
         var service = await db.Services.SingleOrDefaultAsync(x => x.Id == input.ServiceId && x.IsActive) ?? throw Error(404, "Aktif hizmet bulunamadı.");
@@ -494,6 +512,8 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
             {
                 if (!canTreat) throw Error(403, "Muayene notunu yalnızca ilgili hekim veya yönetici girebilir.");
                 if (appointment.Status != AppointmentStatus.Approved || appointment.EndsAt > clock.Now) throw Error(409, "Yalnızca hizmet süresi dolmuş, onaylanmış randevu tamamlanabilir.");
+                if (DateOnly.FromDateTime(appointment.StartsAt) < appointment.Pet.BirthDate)
+                    throw Error(409, "Muayene tarihi hastanın doğum tarihinden önce. Önce hastanın doğum tarihini kontrol edin.");
                 if (string.IsNullOrWhiteSpace(note) || note.Length > 5000) throw Error(400, "1–5000 karakter arasında muayene notu girin.");
                 appointment.ExamNote = note.Trim();
             }
@@ -521,7 +541,7 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         int? petId = null, int? excludeAppointmentId = null)
     {
         Auth();
-        if (date < clock.Today || date > clock.Today.AddYears(1)) throw Error(400, "Bugün ile bir yıl sonrası arasında bir tarih seçin.");
+        ValidateBookingDate(date);
         if (excludeAppointmentId.HasValue)
         {
             // An editing context must belong to the caller. Arbitrary appointments cannot be removed from availability.
