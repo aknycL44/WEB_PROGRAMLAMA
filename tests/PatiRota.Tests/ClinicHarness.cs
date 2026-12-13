@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using PatiRota.Web.Data;
 using PatiRota.Web.Models;
 using PatiRota.Web.Services;
@@ -31,6 +32,8 @@ internal sealed class ClinicHarness : IAsyncDisposable
     public ApplicationDbContext Db()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            // Catch accidental service × availability joins in directory, edit and booking queries.
+            .ConfigureWarnings(w => w.Throw(RelationalEventId.MultipleCollectionIncludeWarning))
             .UseSqlite($"Data Source={databasePath};Default Timeout=5;Pooling=False").Options;
         var context = new ApplicationDbContext(options);
         contexts.Add(context);

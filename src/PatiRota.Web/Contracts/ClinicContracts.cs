@@ -8,6 +8,7 @@ public sealed record ServiceDto(int Id, string Name, string Description, int Dur
 public sealed record AvailabilityDto(int Id, DayOfWeek DayOfWeek, TimeOnly StartTime, TimeOnly EndTime);
 public sealed record VetDto(int Id, string UserId, string FullName, string Specialty, string Biography, bool IsActive,
     List<int> ServiceIds, List<string> ServiceNames, List<AvailabilityDto> Availability);
+public sealed record BookingVetOption(int Id, string FullName, List<int> ServiceIds);
 public sealed record UserOptionDto(string Id, string FullName, string Email);
 public sealed record PetDto(int Id, string OwnerId, string OwnerName, string Name, string Species, string Breed, DateOnly BirthDate, decimal Weight);
 public sealed record VaccinationDto(int Id, int PetId, string PetName, string Name, DateOnly GivenOn,

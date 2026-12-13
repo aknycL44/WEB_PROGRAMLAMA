@@ -111,13 +111,43 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         });
     }
 
+    private IQueryable<Veterinarian> VetDirectory(int? serviceId = null)
+    {
+        Auth();
+        if (serviceId <= 0) throw Error(400, "Geçerli bir hizmet seçin.");
+        var admin = IsAdmin;
+        var query = db.Veterinarians.AsNoTracking().Where(v => admin || v.IsActive);
+        if (serviceId.HasValue)
+            query = query.Where(v => v.VetServices.Any(s => s.ServiceId == serviceId && (admin || s.Service.IsActive)));
+
+        // Load the two collections separately so each service isn't repeated for every shift.
+        return query.AsSplitQuery()
+            .Include(v => v.VetServices.Where(s => admin || s.Service.IsActive).OrderBy(s => s.ServiceId))
+                .ThenInclude(s => s.Service)
+            .Include(v => v.Availability);
+    }
+
     public async Task<List<VetDto>> GetVetsAsync(int? serviceId = null)
     {
-        var query = db.Veterinarians.AsNoTracking();
-        if (!IsAdmin) query = query.Where(x => x.IsActive);
-        if (serviceId.HasValue) query = query.Where(x => x.VetServices.Any(s => s.ServiceId == serviceId));
-        var vets = await query.Include(x => x.VetServices).ThenInclude(x => x.Service).Include(x => x.Availability).OrderBy(x => x.FullName).ToListAsync();
+        var vets = await VetDirectory(serviceId).OrderBy(v => v.FullName).ThenBy(v => v.Id).ToListAsync();
         return vets.Select(ToDto).ToList();
+    }
+
+    public async Task<VetDto> GetVetAsync(int id)
+    {
+        var vet = await VetDirectory().SingleOrDefaultAsync(v => v.Id == id) ?? throw Error(404, "Hekim bulunamadı.");
+        return ToDto(vet);
+    }
+
+    public async Task<List<BookingVetOption>> GetBookingVetsAsync()
+    {
+        Auth();
+        return await db.Veterinarians.AsNoTracking()
+            .Where(v => v.IsActive && v.VetServices.Any(s => s.Service.IsActive))
+            .OrderBy(v => v.FullName).ThenBy(v => v.Id)
+            .Select(v => new BookingVetOption(v.Id, v.FullName,
+                v.VetServices.Where(s => s.Service.IsActive).Select(s => s.ServiceId).OrderBy(id => id).ToList()))
+            .ToListAsync();
     }
 
     public async Task<List<UserOptionDto>> GetVetUsersAsync()
@@ -163,7 +193,8 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
                 for (var i = 1; i < intervals.Count; i++)
                     if (intervals[i].StartTime < intervals[i - 1].EndTime) throw Error(400, "Hekimin çalışma aralıkları birbiriyle çakışamaz.");
             }
-            var vet = id.HasValue ? await db.Veterinarians.Include(x => x.Availability).Include(x => x.VetServices).ThenInclude(x => x.Service).SingleOrDefaultAsync(x => x.Id == id)
+            var vet = id.HasValue ? await db.Veterinarians.AsSplitQuery()
+                .Include(x => x.Availability).Include(x => x.VetServices).SingleOrDefaultAsync(x => x.Id == id)
                 ?? throw Error(404, "Hekim bulunamadı.") : new Veterinarian();
             if (id.HasValue)
             {
@@ -442,12 +473,19 @@ public sealed class ClinicService(ApplicationDbContext db, IHttpContextAccessor 
         if (input.StartsAt.Ticks % TimeSpan.TicksPerMinute != 0) throw Error(400, "Randevu saatini dakika hassasiyetinde girin.");
         var pet = await VisiblePets().Include(x => x.Owner).SingleOrDefaultAsync(x => x.Id == input.PetId) ?? throw Error(404, "Evcil hayvan bulunamadı.");
         var service = await db.Services.SingleOrDefaultAsync(x => x.Id == input.ServiceId && x.IsActive) ?? throw Error(404, "Aktif hizmet bulunamadı.");
-        var vet = await db.Veterinarians.Include(x => x.VetServices).Include(x => x.Availability).SingleOrDefaultAsync(x => x.Id == input.VetId && x.IsActive) ?? throw Error(404, "Aktif hekim bulunamadı.");
-        if (!vet.VetServices.Any(x => x.ServiceId == service.Id)) throw Error(400, "Seçilen hekim bu hizmeti vermiyor.");
         var start = input.StartsAt; var end = start.AddMinutes(service.DurationMinutes);
+        var selected = await db.Veterinarians.Where(v => v.Id == input.VetId && v.IsActive)
+            .Select(v => new
+            {
+                Vet = v,
+                OffersService = v.VetServices.Any(s => s.ServiceId == input.ServiceId),
+                Shifts = v.Availability.Where(w => w.DayOfWeek == start.DayOfWeek).ToList()
+            }).SingleOrDefaultAsync() ?? throw Error(404, "Aktif hekim bulunamadı.");
+        if (!selected.OffersService) throw Error(400, "Seçilen hekim bu hizmeti vermiyor.");
+        var vet = selected.Vet;
         var clinic = await ClinicEntityAsync();
         if (!IsOpen(clinic, start.DayOfWeek) || !Fits(start, end, start.DayOfWeek, clinic.OpeningTime, clinic.ClosingTime)) throw Error(400, "Randevu süresi kliniğin çalışma saatleri dışında kalıyor.");
-        if (!vet.Availability.Any(x => Fits(start, end, x.DayOfWeek, x.StartTime, x.EndTime))) throw Error(400, "Hekim, hizmetin tamamı boyunca müsait değil.");
+        if (!selected.Shifts.Any(x => Fits(start, end, x.DayOfWeek, x.StartTime, x.EndTime))) throw Error(400, "Hekim, hizmetin tamamı boyunca müsait değil.");
         var conflicts = db.Appointments.Where(x => x.Id != (excludingId ?? 0) && (x.Status == AppointmentStatus.Pending || x.Status == AppointmentStatus.Approved) && x.StartsAt < end && x.EndsAt > start);
         if (await conflicts.AnyAsync(x => x.VetId == vet.Id)) throw Error(409, "Hekimin bu saat aralığında başka bir randevusu var. Başka bir saat seçin.");
         if (await conflicts.AnyAsync(x => x.PetId == pet.Id)) throw Error(409, "Evcil hayvanınızın bu saat aralığında başka bir randevusu var.");

@@ -27,3 +27,13 @@
 @media(max-width:700px){.filter-bar .report-service{flex-basis:100%;max-width:none}}
 @media(max-width:700px){.filter-bar .vaccination-period{flex-basis:100%}}
 @media(max-width:700px){.page-heading{flex-wrap:wrap}.hero-copy{max-width:75%}.hero-illustration{opacity:.45}.hero p{font-size:.9375rem}.row-end{flex-shrink:0}.appointment-row{gap:10px}.report-metrics{grid-template-columns:1fr}.availability-row .form-control,.availability-row .form-select{font-size:.875rem}.pet-grid{grid-template-columns:1fr}.pet-card-top{flex-direction:row;align-items:center}.stat-card{padding:14px}.stat-top{align-items:flex-start}.stat-icon{width:28px;height:28px}}
+.vet-filters .field{flex:1 1 220px;min-width:0;max-width:360px}
+.vet-filters .form-select{padding-right:2.5rem;text-overflow:ellipsis}
+.vet-count{margin:0 0 10px auto;font-size:.875rem;color:var(--muted)}
+.vet-count strong{color:var(--forest)}
+.doctor-card,.service-card{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.doctor-card .actions,.service-card .service-meta{margin-top:auto}
+.doctor-card .status,.service-card .status{align-self:flex-start}
+.vet-profile,.vet-profile .tag,.doctor-card .tag{min-width:0;overflow-wrap:anywhere}
+.tag.vet-selected-service{background:var(--green);color:white}
+@media(max-width:700px){.vet-filters .field{flex-basis:100%;max-width:none}.vet-count{align-self:center;margin-bottom:0}}

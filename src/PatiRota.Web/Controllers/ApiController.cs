@@ -25,7 +25,7 @@ public sealed class ApiController(ClinicService service) : ControllerBase
     [HttpGet("vets")]
     public async Task<IActionResult> Vets(int? serviceId) => Ok(await service.GetVetsAsync(serviceId));
     [HttpGet("vets/{id:int}")]
-    public async Task<IActionResult> Vet(int id) => (await service.GetVetsAsync()).FirstOrDefault(x => x.Id == id) is { } item ? Ok(item) : NotFound();
+    public async Task<IActionResult> Vet(int id) => Ok(await service.GetVetAsync(id));
     [HttpPost("vets"), Authorize(Roles = AppRoles.Admin)]
     public async Task<IActionResult> CreateVet(VetInput input) { var item = await service.SaveVetAsync(null, input); return Created($"/api/vets/{item.Id}", item); }
     [HttpPut("vets/{id:int}"), Authorize(Roles = AppRoles.Admin)]

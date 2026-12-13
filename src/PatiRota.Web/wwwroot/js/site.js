@@ -37,6 +37,8 @@
         const list = document.getElementById("slot-list");
         const message = document.getElementById("slot-message");
         const summary = document.getElementById("service-summary");
+        const submit = appointmentForm.querySelector("button[type='submit']");
+        const bookingUnavailable = submit.disabled;
         let request;
 
         function updateService() {
@@ -50,11 +52,20 @@
                 item.disabled = !available;
             });
             if (vet.selectedOptions[0]?.disabled) vet.value = "";
+            vet.disabled = ![...vet.options].some(item => item.value && !item.disabled);
+            submit.disabled = bookingUnavailable || vet.disabled;
         }
         async function loadSlots() {
             request?.abort();
             request = new AbortController();
             list.replaceChildren();
+            if (vet.disabled) {
+                list.setAttribute("aria-busy", "false");
+                message.textContent = vet.options.length > 1
+                    ? "Bu hizmeti sunan aktif bir hekim yok. Başka bir hizmet seçin."
+                    : "Şu anda randevu alınabilecek bir hekim yok.";
+                return;
+            }
             if (!pet.value || !service.value || !vet.value || !date.value) {
                 list.setAttribute("aria-busy", "false");
                 message.textContent = "Dostunuzu, hizmeti, hekimi ve günü seçtiğinizde müsait saatler listelenir.";

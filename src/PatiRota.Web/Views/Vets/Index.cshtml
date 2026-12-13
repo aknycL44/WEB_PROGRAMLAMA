@@ -1,5 +1,68 @@
 @model List<VetDto>
-@{ ViewData["Title"] = "Hekimlerimiz"; }
-<div class="page-heading"><div><h1>Dostlarınız emin ellerde</h1><p>Veteriner hekimlerimiz, uzmanlıkları ve çalışma saatleri.</p></div>@if (User.IsInRole("Admin")) { <a asp-action="Create" class="btn btn-primary"><svg class="icon"><use href="#i-plus" /></svg>Hekim ekle</a> }</div>
-<div class="doctor-grid">@foreach (var v in Model) { <article class="doctor-card"><div class="doctor-avatar">@Ui.Initials(v.FullName)</div><h3>@v.FullName</h3><div class="specialty">@v.Specialty</div><p>@v.Biography</p><div class="tag-list">@foreach (var name in v.ServiceNames) { <span class="tag">@name</span> }</div>@if (!v.IsActive) { <span class="status status-Cancelled mb-3">Pasif hekim</span> }<div class="actions"><a asp-action="Details" asp-route-id="@v.Id" class="btn btn-light btn-sm">Profili incele</a>@if (User.IsInRole("Admin")) { <a asp-action="Edit" asp-route-id="@v.Id" class="btn btn-light btn-sm">Düzenle</a> }</div></article> }</div>
-@if (!Model.Any()) { <div class="panel empty-state"><svg class="icon"><use href="#i-user" /></svg><h3>Henüz hekim tanımlanmadı.</h3><p>Hekim profilleri ve çalışma saatleri burada görünür.</p></div> }
+@{
+    ViewData["Title"] = "Hekimlerimiz";
+    var admin = User.IsInRole("Admin");
+    var services = (List<ServiceDto>)ViewBag.Services;
+    var serviceId = (int?)ViewBag.ServiceId;
+    var inactiveIds = services.Where(s => !s.IsActive).Select(s => s.Id).ToHashSet();
+}
+<div class="page-heading">
+    <div><h1>Dostlarınız emin ellerde</h1><p>Veteriner hekimlerimiz, uzmanlıkları ve çalışma saatleri.</p></div>
+    @if (admin) { <a asp-action="Create" class="btn btn-primary"><svg class="icon"><use href="#i-plus" /></svg>Hekim ekle</a> }
+</div>
+<form method="get" asp-action="Index" class="filter-bar vet-filters">
+    <div class="field">
+        <label for="serviceId">Hizmet</label>
+        <select id="serviceId" name="serviceId" class="form-select">
+            <option value="">Tüm hizmetler</option>
+            @foreach (var service in services)
+            {
+                <option value="@service.Id" selected="@(serviceId == service.Id)">@service.Name@(admin && !service.IsActive ? " · Pasif" : "")</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Filtrele</button>
+    <a asp-action="Index" class="btn btn-light">Temizle</a>
+    <p class="vet-count" role="status"><strong>@Model.Count</strong> hekim</p>
+</form>
+@if (Model.Count == 0)
+{
+    <div class="panel empty-state">
+        <svg class="icon"><use href="#i-user" /></svg>
+        @if (serviceId.HasValue)
+        {
+            <h3>Bu hizmeti sunan hekim bulunamadı.</h3>
+            <a asp-action="Index" class="btn btn-light btn-sm mt-2">Tüm hekimleri gör</a>
+        }
+        else
+        {
+            <h3>Henüz hekim tanımlanmadı.</h3>
+            <p>Hekim profilleri ve çalışma saatleri burada görünür.</p>
+        }
+    </div>
+}
+else
+{
+    <div class="doctor-grid">
+        @foreach (var vet in Model)
+        {
+            <article class="doctor-card">
+                <div class="doctor-avatar" aria-hidden="true">@Ui.Initials(vet.FullName)</div>
+                <h3>@vet.FullName</h3>
+                <div class="specialty">@vet.Specialty</div>
+                <p>@vet.Biography</p>
+                <div class="tag-list">
+                    @foreach (var (id, name) in vet.ServiceIds.Zip(vet.ServiceNames))
+                    {
+                        <span class="tag @(id == serviceId ? "vet-selected-service" : "")">@name@(admin && inactiveIds.Contains(id) ? " · Pasif" : "")</span>
+                    }
+                </div>
+                @if (!vet.IsActive) { <span class="status status-Cancelled mb-3">Pasif hekim</span> }
+                <div class="actions">
+                    <a asp-action="Details" asp-route-id="@vet.Id" asp-route-serviceId="@serviceId" class="btn btn-light btn-sm">Profili incele</a>
+                    @if (admin) { <a asp-action="Edit" asp-route-id="@vet.Id" class="btn btn-light btn-sm">Düzenle</a> }
+                </div>
+            </article>
+        }
+    </div>
+}

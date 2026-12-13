@@ -126,10 +126,27 @@ public sealed class AppointmentsController(ClinicService service) : ClinicMvcCon
         ViewBag.History = await service.GetAppointmentHistoryAsync(id);
         return View(appointment);
     }
-    [Authorize(Roles = "Admin,Uye")]
-    public async Task<IActionResult> Create(int? petId)
+    [HttpGet, Authorize(Roles = "Admin,Uye")]
+    public async Task<IActionResult> Create(int? petId, int? serviceId, int? vetId)
     {
-        await Options(); return View("Edit", new AppointmentInput { PetId = petId ?? 0, StartsAt = Ui.Today.AddDays(1).ToDateTime(new TimeOnly(9, 0)) });
+        if (!ModelState.IsValid || petId <= 0 || serviceId <= 0 || vetId <= 0)
+            throw new ClinicException(400, "Geçerli bir hasta, hizmet veya hekim seçin.");
+        var (pets, services, vets) = await Options();
+        if (petId.HasValue && !pets.Any(p => p.Id == petId))
+            throw new ClinicException(404, "Evcil hayvan bulunamadı.");
+        if (serviceId.HasValue && !services.Any(s => s.Id == serviceId))
+            throw new ClinicException(404, "Aktif hizmet bulunamadı.");
+        if (vetId.HasValue)
+        {
+            var vet = vets.SingleOrDefault(v => v.Id == vetId) ?? throw new ClinicException(404, "Randevu alınabilecek hekim bulunamadı.");
+            if (serviceId.HasValue && !vet.ServiceIds.Contains(serviceId.Value))
+                throw new ClinicException(400, "Seçilen hekim bu hizmeti vermiyor.");
+        }
+        return View("Edit", new AppointmentInput
+        {
+            PetId = petId ?? 0, ServiceId = serviceId ?? 0, VetId = vetId ?? 0,
+            StartsAt = Ui.Today.AddDays(1).ToDateTime(new TimeOnly(9, 0))
+        });
     }
     [HttpPost, Authorize(Roles = "Admin,Uye")]
     public async Task<IActionResult> Create(AppointmentInput input)
@@ -159,10 +176,13 @@ public sealed class AppointmentsController(ClinicService service) : ClinicMvcCon
     }
     [HttpPost, Authorize(Roles = "Admin,Uye")]
     public Task<IActionResult> Delete(int id) => DeleteRecord(() => service.DeleteAppointmentAsync(id));
-    private async Task Options()
+    private async Task<(List<PetDto> Pets, List<ServiceDto> Services, List<BookingVetOption> Vets)> Options()
     {
-        ViewBag.Pets = await service.GetPetsAsync(); ViewBag.Services = (await service.GetServicesAsync()).Where(s => s.IsActive).ToList();
-        ViewBag.Vets = (await service.GetVetsAsync()).Where(v => v.IsActive).ToList();
+        var pets = await service.GetPetsAsync();
+        var services = (await service.GetServicesAsync()).Where(s => s.IsActive).ToList();
+        var vets = await service.GetBookingVetsAsync();
+        ViewBag.Pets = pets; ViewBag.Services = services; ViewBag.Vets = vets;
+        return (pets, services, vets);
     }
 }
 
@@ -232,8 +252,26 @@ public sealed class ServicesController(ClinicService service) : ClinicMvcControl
 
 public sealed class VetsController(ClinicService service) : ClinicMvcController
 {
-    public async Task<IActionResult> Index() => View(await service.GetVetsAsync());
-    public async Task<IActionResult> Details(int id) => View((await service.GetVetsAsync()).FirstOrDefault(v => v.Id == id) ?? throw new ClinicException(404, "Hekim bulunamadı."));
+    [HttpGet]
+    public async Task<IActionResult> Index(int? serviceId)
+    {
+        if (!ModelState.IsValid || serviceId <= 0) throw new ClinicException(400, "Geçerli bir hizmet seçin.");
+        var services = await service.GetServicesAsync();
+        if (serviceId.HasValue && !services.Any(s => s.Id == serviceId)) throw new ClinicException(404, "Hizmet bulunamadı.");
+        ViewBag.Services = services;
+        ViewBag.ServiceId = serviceId;
+        return View(await service.GetVetsAsync(serviceId));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Details(int id, int? serviceId)
+    {
+        if (!ModelState.IsValid || serviceId <= 0) throw new ClinicException(400, "Geçerli bir hekim ve hizmet seçin.");
+        var vet = await service.GetVetAsync(id);
+        if (serviceId.HasValue && !vet.ServiceIds.Contains(serviceId.Value)) throw new ClinicException(404, "Hekim için bu hizmet bulunamadı.");
+        ViewBag.ServiceId = serviceId;
+        return View(vet);
+    }
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Create()
     {
@@ -248,7 +286,7 @@ public sealed class VetsController(ClinicService service) : ClinicMvcController
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Edit(int id)
     {
-        var v = (await service.GetVetsAsync()).FirstOrDefault(v => v.Id == id) ?? throw new ClinicException(404, "Hekim bulunamadı.");
+        var v = await service.GetVetAsync(id);
         await Options(); ViewBag.Id = id;
         return View(new VetInput { UserId = v.UserId, FullName = v.FullName, Specialty = v.Specialty, Biography = v.Biography, IsActive = v.IsActive, ServiceIds = v.ServiceIds, Availability = v.Availability.Select(a => new AvailabilityInput { DayOfWeek = a.DayOfWeek, StartTime = a.StartTime, EndTime = a.EndTime }).ToList() });
     }

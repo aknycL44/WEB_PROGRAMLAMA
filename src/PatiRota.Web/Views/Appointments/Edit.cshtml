@@ -1,7 +1,7 @@
 @model AppointmentInput
 @{
     var editing = ViewBag.Id != null; ViewData["Title"] = editing ? "Randevuyu düzenle" : "Yeni randevu";
-    var pets = (List<PetDto>)ViewBag.Pets; var services = (List<ServiceDto>)ViewBag.Services; var vets = (List<VetDto>)ViewBag.Vets;
+    var pets = (List<PetDto>)ViewBag.Pets; var services = (List<ServiceDto>)ViewBag.Services; var vets = (List<BookingVetOption>)ViewBag.Vets;
 }
 <a asp-action="Index" class="back-link">Randevulara dön</a><div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Dostunuz, hizmet ve hekim seçimiyle uygun saatinizi bulun.</p></div></div>
 @if (!pets.Any()) { <div class="notice notice-info">Randevu oluşturmak için önce bir evcil hayvan kaydedin. <a asp-controller="Pets" asp-action="Create">Dost ekle</a></div> }

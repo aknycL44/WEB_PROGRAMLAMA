@@ -70,6 +70,14 @@ Randevu listesinde durum, gün, hayvan, hizmet ve hekim filtreleri birlikte kull
 
 Filtre seçenekleri kullanıcının görebildiği randevu geçmişinden oluşturulur: üye kendi hayvanlarının, veteriner kendi randevularının, Admin tüm randevuların seçeneklerini görür. Pasif hizmet ve hekimlerle yapılmış eski randevular da filtrelenebilir. Veteriner, kendi iptal/reddedilmiş randevusunu geçmişte bulabilir; bu kayıt tek başına hastanın sağlık profiline veya aşılarına erişim sağlamaz.
 
+### Hizmete göre hekim bulma ve randevu alma
+
+**Hizmetler** sayfasında bir hizmetin **Hekimleri gör** bağlantısı, o hizmeti sunan hekimleri listeler. Aynı filtre **Hekimlerimiz** sayfasından da uygulanabilir. Örneğin **Diş sağlığı** seçildiğinde yalnızca bu hizmeti veren hekimler görünür. Kartlarda seçilen hizmet vurgulanır. **Profili incele** ile açılan sayfadan **Hekimlere dön** bağlantısı filtreyi korur.
+
+Üye, filtrelenmiş listeden açtığı profilde **Randevu oluştur** dediğinde hizmet ve hekim seçili gelir. Doğrudan profilden gelirse yalnızca hekim, hizmet kartındaki **Randevu al** bağlantısından gelirse yalnızca hizmet seçilir. Üye hayvanını, günü ve uygun saati seçip talebi kaydeder. Hizmet değiştiğinde o hizmeti sunmayan hekim seçimi temizlenir. Hizmeti sunan aktif hekim yoksa form nedenini gösterir ve başka bir hizmet seçilene kadar kaydı engeller.
+
+Üye ve veteriner, hekim listesinde ve profillerde yalnızca aktif hekimleri ve aktif hizmetlerini görür. Admin pasif kayıtları da inceleyebilir. Ön seçim bağlantıları yeni bir yetki vermez. Randevu formu başka üyenin hayvanını, pasif kayıtları ve uyumsuz hekim–hizmet çiftlerini kabul etmez.
+
 ### Hasta kayıtlarında tarih kontrolü
 
 Doğum tarihi, kayıtlı bir aşının uygulama gününden veya onaylı ya da tamamlanmış bir randevunun gününden sonraya taşınamaz. Aynı gün geçerlidir. İptal edilen ve reddedilen randevular bu düzenlemeyi engellemez. Çelişki olduğunda form hatayı gösterir, REST API `409` döndürür ve hastanın diğer bilgilerinde de değişiklik yapılmaz.
@@ -124,6 +132,8 @@ src/PatiRota.Web/
   wwwroot/         Yerel Bootstrap, jQuery, CSS ve JavaScript
 tests/PatiRota.Tests/
   ClinicRulesTests.cs  Gerçek SQLite üzerinde servis entegrasyon testleri
+  VetDirectoryTests.cs  Hekim ve hizmet görünürlüğü, hizmet filtreleri ve çalışma aralıkları
+  VetDirectoryHttpTests.cs  Hizmet kartından randevuya geçiş, seçimler ve yetki kontrolleri
   ServiceConsistencyTests.cs  Doğum tarihi, muayene tamamlama ve bir yıllık randevu sınırı
   ConsistencyHttpTests.cs  Çelişkili hasta güncellemelerinde MVC ve REST davranışı
   SlotAvailabilityTests.cs  Hayvan takvimi, düzenleme ve saat sorgusu yetki testleri
@@ -266,8 +276,9 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 | POST | `/api/auth/token` | E-posta/parola ile süreli erişim belirteci |
 | GET | `/api/services` | Hizmet DTO'ları |
 | GET / POST / PUT / DELETE | `/api/services`, `/api/services/{id}` | Hizmet okuma ve Admin yönetimi |
-| GET | `/api/vets` | Hekim DTO'ları |
-| GET / POST / PUT / DELETE | `/api/vets`, `/api/vets/{id}` | Hekim okuma ve Admin yönetimi; liste `serviceId` ile filtrelenir |
+| GET | `/api/vets`, `/api/vets?serviceId=1` | Tüm görünür hekimler veya seçilen hizmeti sunanlar |
+| GET | `/api/vets/{id}` | Tek hekimin profili, hizmetleri ve haftalık çalışma aralıkları |
+| POST / PUT / DELETE | `/api/vets`, `/api/vets/{id}` | Admin için hekim oluşturma, düzenleme ve silme |
 | GET | `/api/slots?serviceId=1&date=2030-01-08&vetId=1&petId=1` | Hekim ve hayvanın takvimine uygun saatler; `vetId` ve `petId` isteğe bağlı |
 | GET | `/api/pets` | Kullanıcının erişebildiği hayvanlar |
 | GET | `/api/pets/{id}` | Yetki denetimli tek hayvan |
@@ -289,7 +300,9 @@ API, entity veya navigation property döndürmez; `Contracts` içindeki DTO'lar�
 
 Tablodaki toplu CRUD satırlarında `POST` koleksiyon ucuna, `GET / PUT / DELETE` tekil `{id}` ucuna uygulanır. Eski `/api/appointments` listesi `status` ve `date` ile filtrelenir ve sayfalama olmadan `AppointmentDto[]` döndürmeye devam eder. Aşı listesi `petId`, `petName` ve `period` ile filtrelenebilir. Birden fazla aşı filtresi birlikte kullanıldığında hepsi uygulanır. Örnek randevu oluşturma tarihlerini kullanmadan önce bugünden başlayarak en fazla bir yıl içindeki bir tarihle değiştirin.
 
-Yeni `/api/appointments/search` sorgusu isteğe bağlı `status`, `date` (`YYYY-MM-DD`), `petId`, `serviceId` ve `vetId` filtrelerinin kesişimini alır. Durum değerleri `Pending`, `Approved`, `Rejected`, `Completed` ve `Cancelled` şeklindedir; günün başlangıç/bitiş sınırları İstanbul yerel saatiyle dahildir. `page` varsayılanı **1** ve en küçük değeri **1**, `pageSize` varsayılanı **10** ve izin verilen aralığı **1–50**'dir. Ekranda 10/20/50 seçenekleri sunulur; URL'deki geçerli farklı bir boyut da korunur.
+`GET /api/vets?serviceId=1` sorgusu, hizmeti sunan hekimleri adlarına, aynı ad için kimliklerine göre sıralar. Her profilin diğer görünür hizmetleri de yanıtta yer alır. Geçersiz veya sıfırdan küçük ya da sıfıra eşit kimlik `400` döndürür. Pozitif bir hizmet kimliğiyle eşleşen görünür hekim yoksa yanıt `200` ve `[]` olur. Görünmeyen tekil hekim profili `404` döndürür.
+
+`/api/appointments/search` sorgusu isteğe bağlı `status`, `date` (`YYYY-MM-DD`), `petId`, `serviceId` ve `vetId` filtrelerinin kesişimini alır. Durum değerleri `Pending`, `Approved`, `Rejected`, `Completed` ve `Cancelled` şeklindedir; günün başlangıç/bitiş sınırları İstanbul yerel saatiyle dahildir. `page` varsayılanı **1** ve en küçük değeri **1**, `pageSize` varsayılanı **10** ve izin verilen aralığı **1–50**'dir. Ekranda 10/20/50 seçenekleri sunulur; URL'deki geçerli farklı bir boyut da korunur.
 
 Yanıt `items`, `page`, `pageSize`, `totalCount` ve `totalPages` alanlarını içerir. Yetki ve tüm filtreler uygulandıktan sonra toplam kayıt sayısı hesaplanır; kayıtlar başlangıç zamanı azalan, eşitlikte kimlik azalan sırayla veritabanında `Skip`/`Take` ile sayfalanır. Son sayfayı aşan istek son geçerli sayfaya indirilir. Boş sonuç `200` ile `items: []`, `page: 1`, `totalCount: 0`, `totalPages: 0` döndürür. Toplamlar da yalnızca kullanıcının erişebildiği randevuları kapsar.
 
@@ -472,9 +485,13 @@ VS Code'un MCP sunucusu ekleme ekranında HTTP sunucusu URL'si olarak aynı `/mc
 
 ## Doğrulama ve testler
 
-12 Aralık 2026 tarihinde **138 testin tamamı geçti**. Bunların 94'ü servis ve veritabanı, 13'ü CSV biçimi, 30'u HTTP/MCP entegrasyonu ve biri migration testidir.
+13 Aralık 2026 tarihinde **148 testin tamamı geçti**. Bunların 101'i servis ve veritabanı, 13'ü CSV biçimi, 33'ü HTTP/MCP entegrasyonu ve biri migration testidir.
 
-Yeni 19 test, hasta bilgilerinin çelişkili bir düzenlemede korunmasını, yetki sınırlarını, muayene notunun sonradan girilmesini ve bir yıllık randevu sınırını kapsar. Normal yıl ve artık yıl örneklerinde son günün son uygun saati kaydedilebildi. Sınırın ertesi günü hem saat sorgusu hem kayıt isteği reddedildi.
+Hekim dizini için yedi servis ve üç HTTP testi eklendi. Testler aynı adlı hekimleri, üç hizmet ve on iki çalışma aralığının tekrarsız dönmesini, pasif kayıtların görünürlüğünü ve randevu ön seçimlerini kapsar. Admin pasif kayıtları yönetebilir ancak bu kayıtlar Admin'in de randevu seçeneklerine girmez. Hekim listesi ve profil sorguları hizmetleri ve çalışma aralıklarını ayrı sorgularla yükler. Randevu kaydında yalnızca seçilen günün çalışma aralıkları alınır. EF Core'un çoklu koleksiyon uyarısı `ClinicHarness` testlerinde hata sayılır.
+
+Chrome'da ayrı bir deneme veritabanıyla **Diş sağlığı → Hekimleri gör → Profili incele → Randevu oluştur** akışı denendi. Seçilen hekim ve hizmetle bekleyen bir randevu kaydedildi. Geri dönüş, filtre temizleme, eşleşmeyen hizmet, hekim bulunmayan bir hizmetten başka hizmete geçiş ve yönetici profil düzenlemesi kontrol edildi. 390 piksel genişlikte yatay taşma veya JavaScript hatası görülmedi.
+
+Tarih tutarlılığına yönelik 19 test, hasta bilgilerinin çelişkili bir düzenlemede korunmasını, yetki sınırlarını, muayene notunun sonradan girilmesini ve bir yıllık randevu sınırını kapsar. Normal yıl ve artık yıl örneklerinde son günün son uygun saati kaydedilebildi. Sınırın ertesi günü hem saat sorgusu hem kayıt isteği reddedildi.
 
 Chrome'da 15 form doğrulama senaryosu geçti. Ayrıca ayrı bir deneme veritabanında klinik ve aşı formlarının hatalı değerleri göndermediği, düzeltme sonrası kaydedilebildiği ve doğum tarihi çelişkisinde hasta bilgilerinin korunduğu doğrulandı. Mobil görünümde (390 piksel) hata mesajı yatay taşma yapmadı. Bir yıl sonraki 12 Aralık 2027 pazar gününe deneme kliniğinde hekim çalışma aralığı eklendi ve formdan son uygun saat olan 17.30'a randevu alındı.
 
@@ -543,6 +560,10 @@ Hayvan ve sonraki doz dönemi birlikte filtrelenebilir; seçili filtreler sonuç
 
 ![Gezinme menüsü ve düğmelerin gizlendiği yazdırma görünümü](docs/screenshots/saglik-ozeti-yazdir.png)
 
+### Hizmete göre hekim listesi
+
+![Diş sağlığı filtresiyle eşleşen hekim ve vurgulanan hizmet](docs/screenshots/hekim-filtresi.png)
+
 ### API ile uygun saat seçimi
 
 ![Randevu formu ve müsait saatler](docs/screenshots/randevu.png)
@@ -580,6 +601,8 @@ Tarih ve hizmet filtreleriyle getirilen rapor aynı seçimlerle CSV olarak indir
 ### Mobil görünüm
 
 <img src="docs/screenshots/mobil.png" alt="PatiRota mobil pano" width="390" />
+
+<img src="docs/screenshots/hekim-filtresi-mobil.png" alt="Mobil hekim listesinde hizmet filtresi ve sonuç sayısı" width="390" />
 
 <img src="docs/screenshots/asi-takvimi-mobil.png" alt="Aşı takviminin mobil dönem filtresi" width="390" />
 
@@ -643,17 +666,19 @@ Paylaşılan 2026–2027 Güz proje şartnamesi, `7f75daf` sürümündeki kaynak
 
 Tek klinik kullanılması şartnamede kabul edilir; bu nedenle ayrıca Klinik oluşturma/silme ekranı gerekmez. Fotoğraf yükleme isteğe bağlıdır. İlişkili sağlık kayıtları olan bir varlığın silinmesinin engellenmesi, mevcut CRUD işlemlerinin veri bütünlüğü kuralıdır. `sau` ve `Pati123!` örnek hesap parolalarıdır; bağlantı dizesi parolası veya haricî API anahtarı değildir. Kullanıcı parolaları Identity tarafından hash olarak saklanır; yerel veritabanı ve gizli ayarlar Git dışındadır.
 
-**Tamamlanmayı bekleyen teslim koşulları:**
+### Teslim kontrolleri
 
-- **10 farklı gün koşulu henüz tamamlanmadı.** Aynı gün yapılan birden fazla commit gün sayısını artırmaz. Güncel sayım aşağıdaki komutla yapılabilir.
+- **10 farklı gün koşulu** GitHub'a gönderilen commit'ler üzerinden kontrol edilir. Aynı gün yapılan birden fazla commit gün sayısını artırmaz. Aşağıdaki komutlar sadece GitHub'daki `main` dalına ulaşmış commit'leri sayar.
 - İlk commit'te [README bulunuyor](https://github.com/aknycL44/WEB_PROGRAMLAMA/blob/3f9a994/README.md); açıklaması yalnızca ders projesi olduğunu söylüyor. Veteriner sistemi tanıtımı sonraki commit'lerde eklenmiştir. İlk açıklamanın ayrıntı düzeyi öğretim elemanının değerlendirmesine bağlıdır; Git geçmişi değiştirilmemiştir.
 - `teslim.txt` hazırdır; SABİS'e yüklenmiş olduğu veya son teslim tarihi bu kod incelemesiyle doğrulanamaz. Son teslimden önce dosya ve GitHub bağlantısı SABİS üzerinde kontrol edilmelidir.
 - Yüz yüze sunum, kodu açıklayabilme ve özgünlük değerlendirmesi otomatik testlerle doğrulanamaz. Şartnamedeki bu koşullar ayrıca yerine getirilmelidir.
 
-PowerShell ile mevcut dalın commit sayısını ve Türkiye saatine göre farklı geliştirme günlerini kontrol etme:
+PowerShell ile GitHub'daki commit sayısını ve Türkiye saatine göre farklı geliştirme günlerini kontrol etmek için aşağıdaki komutları depo kökünde çalıştırın.
 
 ```powershell
-$projectCommitDates = @(git log --format="%aI")
+git fetch origin main
+if ($LASTEXITCODE -ne 0) { throw "GitHub geçmişi alınamadı." }
+$projectCommitDates = @(git log origin/main --format="%aI")
 $projectDays = @($projectCommitDates | ForEach-Object {
     ([DateTimeOffset]::Parse($_)).ToOffset([TimeSpan]::FromHours(3)).ToString("yyyy-MM-dd")
 } | Sort-Object -Unique)
