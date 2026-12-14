@@ -30,8 +30,8 @@ public sealed class ServiceInput
 {
     [Required(ErrorMessage = "Hizmet adı zorunludur."), StringLength(100), Display(Name = "Hizmet adı")]
     public string Name { get; set; } = "";
-    [StringLength(1000), Display(Name = "Açıklama")]
-    public string Description { get; set; } = "";
+    [StringLength(1000, ErrorMessage = "Açıklama en fazla {1} karakter olabilir."), Display(Name = "Açıklama")]
+    public string? Description { get; set; }
     [Range(5, 480), Display(Name = "Süre (dakika)")]
     public int DurationMinutes { get; set; } = 30;
     [Range(typeof(decimal), "0", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true), Display(Name = "Ücret (₺)")]
@@ -58,8 +58,8 @@ public sealed class VetInput
     public string FullName { get; set; } = "";
     [Required, StringLength(200), Display(Name = "Uzmanlık alanı")]
     public string Specialty { get; set; } = "";
-    [StringLength(2000), Display(Name = "Hakkında")]
-    public string Biography { get; set; } = "";
+    [StringLength(2000, ErrorMessage = "Hakkında alanı en fazla {1} karakter olabilir."), Display(Name = "Hakkında")]
+    public string? Biography { get; set; }
     [Display(Name = "Aktif")]
     public bool IsActive { get; set; } = true;
     [MinLength(1, ErrorMessage = "En az bir hizmet seçin."), Display(Name = "Hizmetler")]

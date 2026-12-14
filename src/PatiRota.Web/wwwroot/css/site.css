@@ -37,3 +37,9 @@
 .vet-profile,.vet-profile .tag,.doctor-card .tag{min-width:0;overflow-wrap:anywhere}
 .tag.vet-selected-service{background:var(--green);color:white}
 @media(max-width:700px){.vet-filters .field{flex-basis:100%;max-width:none}.vet-count{align-self:center;margin-bottom:0}}
+/* Long pet names must wrap inside cards and both profile headings. */
+.pet-card,.pet-card-top>div,.page-heading>div:first-child,.breadcrumb-label,.row-main{min-width:0;overflow-wrap:anywhere}
+.app-main .topbar{height:auto;min-height:90px;padding-block:8px}
+.topbar-actions{flex-shrink:0}
+@media(max-width:991px){.app-main .topbar{min-height:75px}}
+@media(max-width:700px){.app-main .topbar{min-height:68px}}
