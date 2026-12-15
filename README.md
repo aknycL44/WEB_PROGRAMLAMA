@@ -649,7 +649,7 @@ MCP sunucusunda altı araç bulunur. `saglik_ozeti`, giriş yapılan Deniz hesab
 
 ### 7 Aralık 2026 uygunluk kontrolü
 
-Paylaşılan 2026–2027 Güz proje şartnamesi, `7f75daf` sürümündeki kaynak kod ve mevcut test sonuçlarıyla karşılaştırıldı. İncelenen zorunlu teknik maddelerde eksik bulunmadı. Son otomatik çalıştırma **5 Aralık 2026 tarihinde 112/112 başarılıdır**; bu incelemede uygulama kodu değiştirilmedi ve testler yeniden çalıştırılmadı.
+Paylaşılan 2026–2027 Güz proje şartnamesi ve kaynak kod karşılaştırıldı. İncelenen zorunlu teknik maddelerde eksik bulunmadı.
 
 | Kontrol | Kod veya teslim kanıtı |
 | --- | --- |
