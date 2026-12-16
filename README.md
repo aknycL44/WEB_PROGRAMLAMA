@@ -660,7 +660,7 @@ Paylaşılan 2026–2027 Güz proje şartnamesi ve kaynak kod karşılaştırıl
 | Sahiplik, hizmet süresi, müsaitlik, onay/red ve muayene notu | [İş kuralları testleri](tests/PatiRota.Tests/ClinicRulesTests.cs), [uygun saat testleri](tests/PatiRota.Tests/SlotAvailabilityTests.cs) |
 | Gerçek ekranlarda REST kullanımı, LINQ filtreleri, DTO ve HTTP durumları | [API controller](src/PatiRota.Web/Controllers/ApiController.cs), [ekranların API çağrıları](src/PatiRota.Web/wwwroot/js/site.js), [HTTP testleri](tests/PatiRota.Tests/HttpIntegrationTests.cs) |
 | En az üç MCP aracı, veri yazma, ortak servis ve yetkilendirme | [Altı MCP aracı](src/PatiRota.Web/Mcp/ClinicTools.cs), [Bearer korumalı MCP ucu](src/PatiRota.Web/Program.cs) |
-| Rapor, öğrenci bilgileri, ER diyagramı, API örneği ve MCP istemci görselleri | Bu README ve Git'te bulunan 17 bağlantılı ekran görüntüsü |
+| Rapor, öğrenci bilgileri, ER diyagramı, API örneği ve MCP istemci görselleri | Bu README ve Git'te bulunan 23 bağlantılı ekran görüntüsü |
 | Herkese açık GitHub deposu | [WEB_PROGRAMLAMA](https://github.com/aknycL44/WEB_PROGRAMLAMA), 7 Aralık 2026 tarihinde `public` olarak doğrulandı |
 | Üç satırlık teslim dosyası | [teslim.txt](teslim.txt): öğrenci numarası, ad soyad ve depo adresi |
 
