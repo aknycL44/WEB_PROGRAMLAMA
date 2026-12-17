@@ -6,7 +6,7 @@
 | Adı soyadı | **Akın Yücel** |
 | Ders grubu | **A grubu** |
 | Ders / dönem | Web Programlama · 2026–2027 Güz |
-| Öğretim elemanı | Dr. Öğr. Üyesi Baran Kaynak |
+| Öğretim üyesi| Dr. Öğr. Üyesi Baran Kaynak |
 | GitHub deposu | [aknycL44/WEB_PROGRAMLAMA](https://github.com/aknycL44/WEB_PROGRAMLAMA) |
 
 PatiRota, tek bir veteriner kliniğinin hizmetlerini, hekim çalışma saatlerini, evcil hayvan kayıtlarını, aşı takvimini ve randevularını yönetir. Hayvan sahibi uygun bir saati seçerek randevu talebi oluşturur; ilgili veteriner veya yönetici talebi değerlendirir. Tamamlanan muayenenin notu hayvanın sağlık geçmişine eklenir.
